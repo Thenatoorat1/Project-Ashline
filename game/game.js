@@ -180,7 +180,7 @@ let masks=[], deco=null, PAT={};
 const mk=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;};
 seed=77; const specks=[];for(let i=0;i<1400;i++)specks.push([rnd()*N,rnd()*N,rnd(),1+rnd()*2.2,0.7+rnd()*1.2,rnd()]);
 function buildGround(){
- for(const n of TEXN){const p=ctx.createPattern(IM['t_'+n],'repeat');p.setTransform&&p.setTransform(new DOMMatrix().scale(0.3,0.16));PAT[n]=p;}
+ for(const n of TEXN){const p=ctx.createPattern(IM['t_'+n],'repeat');p.setTransform&&p.setTransform(new DOMMatrix().scale(0.6,0.32));PAT[n]=p;}
  const mw=Math.ceil(GW*MS),mh=Math.ceil(GH*MS);
  masks=LAYERS.map(t=>{
   const M=mk(mw,mh),m=M.getContext('2d');m.setTransform(MS,0,0,MS,0,0);
