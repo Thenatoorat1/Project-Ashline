@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Project: Ashline – Demo</title>
+<meta name="claude:search" content="Izometryczna demo mapa taktycznej turowej gry post-apo Project: Ashline. Gracz prowadzi postać Ranger po posterunku B-14 pełnym wraków, worków z piaskiem i bunkra, płaci punktami akcji za ruch i zbiera łup. Ciemna, zakurzona sceneria z padającym popiołem, obrotem kamery i zoomem. Przypomina klasyczne izometryczne RPG w stylu Fallouta.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+:root{--or:#d65822;--ink:#d8cfc0;--dim:#8f857a;--panel:rgba(22,20,18,.86);--line:#4a433c}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#151311;overflow:hidden;color:var(--ink);font-family:'Share Tech Mono',ui-monospace,monospace;user-select:none;-webkit-user-select:none}
+canvas{display:block;touch-action:none}
+#hud{position:fixed;inset:0;pointer-events:none}
+.pn{pointer-events:auto;background:var(--panel);border:1px solid var(--line);box-shadow:0 4px 18px rgba(0,0,0,.5)}
+#unit{position:absolute;left:12px;top:12px;display:flex;gap:10px;padding:8px 12px 8px 8px;align-items:center;clip-path:polygon(0 0,100% 0,100% 70%,calc(100% - 18px) 100%,0 100%)}
+#unit img{width:64px;height:64px;border:1px solid var(--line);object-fit:cover}
+#unit .nm{font-family:Oswald,sans-serif;font-weight:700;font-size:20px;letter-spacing:.04em;line-height:1}
+#unit .rl{color:var(--dim);font-size:11px;letter-spacing:.12em;margin:2px 0 6px}
+.bar{width:150px;height:8px;background:#2a2622;position:relative;margin-top:3px}
+.bar i{position:absolute;left:0;top:0;bottom:0;background:#8fb04a}
+.lbl{font-size:11px;color:var(--dim);display:flex;justify-content:space-between;width:150px}
+#ap{display:flex;gap:3px;margin-top:4px}
+#ap b{width:9px;height:12px;background:var(--or);transform:skewX(-18deg)}
+#ap b.off{background:#3a332d}
+#ap b.pre{background:#f0b070}
+#top{position:absolute;right:12px;top:12px;padding:8px 14px;text-align:right}
+#top .t{font-family:Oswald,sans-serif;font-weight:700;letter-spacing:.08em}
+#top .s{font-size:11px;color:var(--dim);letter-spacing:.1em}
+#bar{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;gap:6px;padding:6px;flex-wrap:wrap;justify-content:center;max-width:calc(100% - 20px)}
+button{font-family:Oswald,sans-serif;font-weight:500;letter-spacing:.06em;font-size:14px;color:var(--ink);background:#2b2622;border:1px solid var(--line);padding:9px 12px;cursor:pointer;min-width:44px}
+button:hover{border-color:var(--or)}
+button.on{background:var(--or);color:#1b1714;border-color:var(--or)}
+button.end{background:#5a2c18;border-color:var(--or)}
+#inv{position:absolute;right:12px;top:70px;padding:8px 10px;max-width:220px}
+#inv h4{margin:0 0 6px;font-family:Oswald,sans-serif;font-size:13px;letter-spacing:.12em;color:var(--dim);font-weight:500}
+#inv .items{display:flex;flex-wrap:wrap;gap:4px;min-height:44px}
+#inv .it{width:44px;height:44px;background:#24201c;border:1px solid var(--line);display:grid;place-items:center}
+#inv .it img{max-width:40px;max-height:40px}
+#inv .empty{font-size:11px;color:#6a6058}
+#log{position:absolute;left:12px;bottom:70px;width:min(360px,calc(100% - 24px));font-size:12px;line-height:1.45;padding:6px 10px;max-height:110px;overflow:hidden;display:flex;flex-direction:column-reverse}
+#log div{opacity:.9}#log div:nth-child(n+4){opacity:.45}
+#tip{position:fixed;pointer-events:none;padding:4px 8px;font-size:12px;background:var(--panel);border:1px solid var(--line);display:none;white-space:nowrap}
+#title{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 45%,rgba(30,26,22,.55),rgba(10,9,8,.96) 75%);z-index:5;transition:opacity .6s}
+#title .in{text-align:center;padding:20px}
+#title img{width:min(640px,88vw);filter:drop-shadow(0 6px 20px #000)}
+#title .v{color:var(--dim);letter-spacing:.2em;font-size:12px;margin:12px 0 26px}
+#title button{font-size:20px;padding:12px 40px;background:var(--or);color:#1b1714;border-color:var(--or)}
+#title .help{margin-top:26px;color:var(--dim);font-size:12px;line-height:1.7;max-width:520px}
+#toast{position:fixed;left:50%;top:22%;transform:translateX(-50%);font-family:Oswald,sans-serif;font-size:26px;letter-spacing:.1em;color:var(--ink);text-shadow:0 2px 10px #000;opacity:0;transition:opacity .4s;pointer-events:none}
+#hud{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+@media (max-width:640px){
+ #unit{left:8px;top:calc(8px + env(safe-area-inset-top));padding:6px 10px 6px 6px}#unit img{width:46px;height:46px}.bar,.lbl{width:104px}#unit .nm{font-size:16px}#unit .rl{display:none}
+ #top{display:none}
+ #bar{left:0;right:0;bottom:0;transform:none;max-width:none;flex-wrap:nowrap;gap:4px;padding:6px 6px calc(6px + env(safe-area-inset-bottom));border-left:0;border-right:0}
+ #bar button{flex:1 1 0;padding:10px 2px;font-size:12px;min-width:0}
+ #bar .lg{display:none}
+ #inv{top:calc(8px + env(safe-area-inset-top));right:8px;padding:6px 8px;max-width:130px}#inv h4{font-size:11px;margin-bottom:4px}#inv .it{width:34px;height:34px}#inv .it img{max-width:30px;max-height:30px}#inv .items{min-height:34px}
+ #log{left:8px;bottom:calc(62px + env(safe-area-inset-bottom));width:calc(100% - 16px);max-height:52px;font-size:11px;padding:4px 8px}
+}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <div id="unit" class="pn"><img src="assets/ranger_portrait.webp" alt="">
+    <div><div class="nm">RANGER</div><div class="rl">LIDER DRUŻYNY</div>
+      <div class="lbl"><span>HP</span><span id="hpv">100/100</span></div><div class="bar"><i id="hpb" style="width:100%"></i></div>
+      <div class="lbl" style="margin-top:5px"><span>AP</span><span id="apv">12/12</span></div><div id="ap"></div>
+    </div></div>
+  <div id="top" class="pn"><div class="t">POSTERUNEK B-14</div><div class="s" id="turn">TURA 1 · DEMO v0.1.0</div></div>
+  <div id="inv" class="pn"><h4>PLECAK</h4><div class="items" id="items"><span class="empty">pusto – podnieś łup</span></div></div>
+  <div id="log" class="pn"></div>
+  <div id="bar" class="pn">
+    <button id="bRotL" title="Obróć kamerę (Q)">⟲</button>
+    <button id="bRotR" title="Obróć kamerę (E)">⟳</button>
+    <button id="bCrouch" title="Kucnij (C)">KUCNIJ</button>
+    <button id="bAim" title="Celuj (F)">CELUJ</button>
+    <button id="bGrid" title="Siatka (G)">SIATKA</button>
+    <button id="bCenter" title="Wyśrodkuj (Spacja)">◎</button>
+    <button id="bEnd" class="end" title="Koniec tury (Enter)">KONIEC<span class="lg"> TURY</span></button>
+  </div>
+</div>
+<div id="tip"></div>
+<div id="toast"></div>
+<div id="title"><div class="in"><img src="assets/logo.webp" alt="Project: Ashline">
+  <div class="v">DEMO MAPY · v0.1.0</div>
+  <button id="start">START</button>
+  <div class="help">Kliknij / tapnij pole, by iść · przeciągnij, by przesunąć mapę · kółko lub szczypanie = zoom<br>Q / E obrót kamery · C kucanie · F celowanie · G siatka · Enter koniec tury<br>Podnoś łup (skrzynie, plecak, radio…) — każda akcja kosztuje AP</div>
+</div></div>
+<script src="game.js"></script>
+</body>
+</html>
