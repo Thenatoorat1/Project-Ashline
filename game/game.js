@@ -1,6 +1,6 @@
 {
 'use strict';
-const VERSION='0.6.1';
+const VERSION='0.6.2';
 const N=34, TW=96, TH=48;
 // ---------- hex grid ----------
 // Flat-top hexes laid on the ground plane, aligned to the screen in the default view
