@@ -1,6 +1,6 @@
 {
 'use strict';
-const VERSION='0.6.0';
+const VERSION='0.6.1';
 const N=34, TW=96, TH=48;
 // ---------- hex grid ----------
 // Flat-top hexes laid on the ground plane, aligned to the screen in the default view
@@ -336,7 +336,7 @@ function calcReach(){const k=hero.c+','+hero.ap+','+hero.crouch+','+inv.length;i
  // cover props that can be reached this turn (nearest 8 get a label)
  const cand=new Map();for(const[c,d]of reach)for(const n of nbrs(c)){const o=cells[n].occ;if(o<0)continue;const ob=objs[o];if(!ob.cover||ob.gone)continue;if(!cand.has(ob)||cand.get(ob)>d)cand.set(ob,d);}
  coverShow=new Set([...cand].sort((a,b)=>a[1]-b[1]).slice(0,4).map(e=>e[0]));}
-let coverShow=new Set(), rangePath=null, rangeKey='';
+let heroOcc=[], coverShow=new Set(), rangePath=null, rangeKey='';
 
 // ---------- HUD ----------
 // DOM is only touched when a value really changes (set() compares with the last value) – hovering never rebuilds the HUD.
@@ -601,8 +601,19 @@ function draw(){
  // sprites, depth-sorted
  const list=[];
  for(const o of objs){if(o.gone)continue;const c=rotC(o.cx,o.cy);o._depth=c[0]+c[1]-(o.trap?50:0);list.push(o);}
- const hc=rotC(hero.fx,hero.fy);list.push({hero:1,_depth:hc[0]+hc[1]+0.05});
  list.sort((a,b)=>a._depth-b._depth);
+ // The Ranger is placed by footprint, not by centre depth: after every nearby prop she stands in front of
+ // (big props like cars span several hexes, their centre depth is misleading). Props drawn after her that overlap
+ // her sprite mean she is hidden – then an x-ray silhouette is drawn on top so she never disappears.
+ const HF=heroFrame(), hc=rotC(hero.fx,hero.fy); let at=0; heroOcc=[];
+ if(HF){const hb=[HF.x0+HF.w*.2,HF.y0+HF.h*.1,HF.x0+HF.w*.8,HF.y0+HF.h];
+  const ov=r=>r&&r.x0<hb[2]&&r.x0+r.w>hb[0]&&r.y0<hb[3]&&r.by>hb[1];
+  for(let i=0;i<list.length;i++){const o=list[i];if(o.trap||Math.abs(o.cx-hero.fx)+Math.abs(o.cy-hero.fy)>o.fp*2+4)continue;
+   const r=propRect(o);if(!ov(r))continue;
+   const A=rotC(o.x,o.y),B=rotC(o.x+o.fp,o.y+o.fp),rx1=o.fp===1?rotC(o.cx,o.cy)[0]+.5:Math.max(A[0],B[0]),ry1=o.fp===1?rotC(o.cx,o.cy)[1]+.5:Math.max(A[1],B[1]);
+   if(hc[0]>=rx1-.02||hc[1]>=ry1-.02)at=i+1;else heroOcc.push(o);}
+  heroOcc=heroOcc.filter(o=>list.indexOf(o)>=at);}
+ list.splice(at,0,{hero:1});
  const lights=[], covL=[];
  for(const o of list){
   if(o.hero){drawHero();continue;}
@@ -616,6 +627,7 @@ function draw(){
   if(o.cover&&coverShow.has(o))covL.push([o,s,by]);
   if(o.light)lights.push([o.light,s,t-(o.light==='flood'?h*.8:o.light==='lamp'?h*.5:h*.35)]);
  }
+ if(heroOcc.length)heroXray();
  // cover edges (yellow/black hazard stripes) for the hero's hex and the hovered hex
  if(!hero.moving){const hz=[hero.c];if(hover!==null&&hoverPath)hz.push(hover);
   ctx.save();ctx.strokeStyle=HAZ;ctx.lineWidth=6/cam.z;ctx.globalAlpha=.9;ctx.lineCap='butt';
@@ -654,6 +666,21 @@ function heroShadow(U){const f=heroFrame();if(!f)return;
  if(f.flip<0){ // mirrored pose: mirror the silhouette around the Ranger's axis
   ctx.save();ctx.translate(f.s,0);ctx.scale(-1,1);castShadow(ctx,f.img,f.sx,f.sy,f.sw,f.sh,f.x0-f.s,f.y0,f.w,f.h,0,f.t+4,[-U[0],U[1]]);ctx.restore();}
  else castShadow(ctx,f.img,f.sx,f.sy,f.sw,f.sh,f.x0,f.y0,f.w,f.h,f.s,f.t+4,U);}
+const XR=new Map();
+function xray(img){let c=XR.get(img);if(c)return c;c=mk(img.naturalWidth,img.naturalHeight);const g=c.getContext('2d');
+ g.drawImage(img,0,0);g.globalCompositeOperation='source-in';g.fillStyle='#f0a050';g.fillRect(0,0,c.width,c.height);XR.set(img,c);return c;}
+const XG=mk(4,4),xg=XG.getContext('2d'),XM=mk(4,4),xm=XM.getContext('2d');
+function heroXray(){ // hidden behind a prop: show a warm ghost of the Ranger only where the prop covers her
+ const f=heroFrame();if(!f)return;const k=cam.z*DPR,bx=f.x0-4,byy=f.y0-4,bw=f.w+8,bh=f.h+8;
+ const W2=Math.ceil(bw*k),H2=Math.ceil(bh*k);if(XG.width<W2||XG.height<H2){XG.width=XM.width=Math.max(W2,XG.width);XG.height=XM.height=Math.max(H2,XG.height);}
+ for(const g of[xg,xm]){g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='source-over';g.globalAlpha=1;g.clearRect(0,0,W2,H2);g.setTransform(k,0,0,k,-bx*k,-byy*k);}
+ for(const o of heroOcc){const r=propRect(o);if(r)xm.drawImage(r.img,r.x0,r.y0,r.w,r.h);}
+ const X=xray(f.img);xg.save();
+ if(f.flip!==1||f.rotA){xg.translate(f.s,f.t+6);xg.scale(f.flip,1);xg.rotate(f.rotA);xg.translate(-f.s,-f.t-6);}
+ xg.globalAlpha=.55;xg.drawImage(f.img,f.sx,f.sy,f.sw,f.sh,f.x0,f.y0,f.w,f.h);
+ xg.globalAlpha=.4;xg.drawImage(X,f.sx,f.sy,f.sw,f.sh,f.x0,f.y0,f.w,f.h);xg.restore();
+ xg.setTransform(1,0,0,1,0,0);xg.globalAlpha=1;xg.globalCompositeOperation='destination-in';xg.drawImage(XM,0,0);xg.globalCompositeOperation='source-over';
+ ctx.drawImage(XG,0,0,W2,H2,bx,byy,W2/k,H2/k);}
 function drawHero(){
  const f=heroFrame();if(!f)return;
  ctx.fillStyle='rgba(10,8,6,.32)';ctx.beginPath();ctx.ellipse(f.s,f.t+2,TW*.2,TH*.15,0,0,7);ctx.fill(); // contact shadow
