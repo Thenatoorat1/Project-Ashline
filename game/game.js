@@ -1,6 +1,6 @@
 {
 'use strict';
-const VERSION='0.6.2';
+const VERSION='0.7.0';
 const N=34, TW=96, TH=48;
 // ---------- hex grid ----------
 // Flat-top hexes laid on the ground plane, aligned to the screen in the default view
@@ -22,7 +22,11 @@ const cellAtWorld=(x,y)=>cellAt(...worldHex(x,y));
 for(const c of cells)c.edge=[0,1,2,3,4,5].map(e=>{const mx=(HCORN[e][0]+HCORN[(e+1)%6][0]),my=(HCORN[e][1]+HCORN[(e+1)%6][1]);return cellAtWorld(c.x+mx,c.y+my);});
 function nbrs(i){const c=cells[i],o=[];for(const[dq,dr]of HDIR){const j=cellAt(c.q+dq,c.r+dr);if(j>=0)o.push(j);}return o;}
 function hexDist(a,b){const A=cells[a],B=cells[b];const dq=A.q-B.q,dr=A.r-B.r;return(Math.abs(dq)+Math.abs(dr)+Math.abs(dq+dr))/2;}
-const cv=document.getElementById('c'), ctx=cv.getContext('2d');
+const cv=document.getElementById('c');
+// WebGL2 renderer (render-gl.js); a 2D context is only used off-screen to build ground chunks, silhouettes and labels
+const R=window.AshGL&&window.AshGL(cv);
+const ctx=document.createElement('canvas').getContext('2d');
+const QS=new URLSearchParams(location.search);
 const $=id=>document.getElementById(id);
 
 // ---------- prop catalogue ----------
@@ -171,8 +175,9 @@ function screenToCell(sx,sy){ // screen px -> hex cell index (or -1)
  const rx=(wx/(TW/2)+wy/(TH/2))/2, ry=(wy/(TH/2)-wx/(TW/2))/2;
  const [x,y]=unrotC(rx,ry); return cellAtWorld(x,y);
 }
-let SUNG=null;function sunGrade(){const g=ctx.createLinearGradient(W,0,0,H);g.addColorStop(0,'rgba(255,190,115,.2)');g.addColorStop(.45,'rgba(200,150,100,.05)');g.addColorStop(1,'rgba(40,30,35,.2)');SUNG=g;}
-function resize(){if(COVL&&COVL[1])setTimeout(buildCoverLabels);DPR=Math.min(window.devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;cv.style.width=W+'px';cv.style.height=H+'px';sunGrade();}
+// RS = render scale; lowered automatically when frames get slow (see loop), DPR is the effective device-px ratio
+let RS=1;
+function resize(){if(COVL&&COVL[1])setTimeout(buildCoverLabels);DPR=Math.min(window.devicePixelRatio||1,2)*RS;W=innerWidth;H=innerHeight;cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR);cv.style.width=W+'px';cv.style.height=H+'px';}
 addEventListener('resize',resize);resize();
 function centerOn(x,y){const[s,t]=worldScreen(x,y);cam.x=s;cam.y=t;}
 
@@ -215,7 +220,7 @@ function buildGround(){
  const poly=(c,m)=>{const pts=[[-m,-m],[N+m,-m],[N+m,N+m],[-m,N+m]].map(([x,y])=>{const[s,t]=worldScreen(x,y);return[GOX+s,GOY+t]});c.moveTo(...pts[0]);for(let i=1;i<4;i++)c.lineTo(...pts[i]);c.closePath();};
  for(let k=0;k<10;k++){g.beginPath();g.rect(0,0,GW,GH);poly(g,0.2+k*0.35);g.fillStyle='rgba(16,13,11,.16)';g.fill('evenodd');}
  g.beginPath();g.rect(-GW,-GH,GW*3,GH*3);poly(g,3.8);g.fillStyle='#100d0b';g.fill('evenodd');
- chunks.clear(); buildBase();
+ clearChunks(); buildBase();
 }
 // ---------- sun & cast shadows ----------
 // The sun is fixed in the world, so shadows turn together with the map when the camera rotates.
@@ -257,14 +262,14 @@ function bakeShadows(l,LCv,T,x0,y0,vw,vh){
  return any;}
 function dropShadowChunks(o){const r=propRect(o);if(!r)return;const U=sunVec(),ext=r.h*SUN.len+40;
  const bx0=Math.min(r.x0,r.x0+U[0]*ext)-40,bx1=Math.max(r.x0+r.w,r.x0+r.w+U[0]*ext)+40,by0=Math.min(r.y0,r.y0+U[1]*ext)-40,by1=Math.max(r.by,r.by+U[1]*ext)+40;
- for(const k of[...chunks.keys()]){const[L,ix,iy]=k.split(',').map(Number),S=CH/L,x0=-GOX+ix*S,y0=-GOY+iy*S;if(x0>bx1||x0+S<bx0||y0>by1||y0+S<by0)continue;chunks.delete(k);}}
+ for(const k of[...chunks.keys()]){const[L,ix,iy]=k.split(',').map(Number),S=CH/L,x0=-GOX+ix*S,y0=-GOY+iy*S;if(x0>bx1||x0+S<bx0||y0>by1||y0+S<by0)continue;freeChunk(chunks.get(k));chunks.delete(k);}}
 // Ground is composed into world-space chunks (CH×CH px) at a resolution level matched to zoom×DPR,
 // kept in a small LRU cache. Panning/following only blits cached chunks; new chunks are rendered a few per frame.
 // A low-res full-map composite (BASE) fills any chunk that is not ready yet.
 const CH=512, CHUNK_MAX=56, CHUNK_BUDGET=3;
 const chunks=new Map(); let BASE=null;
 const CL=mk(CH,CH), cl=CL.getContext('2d');
-function composeGround(v,l,LCv,L,x0,y0,vw,vh){ // draws terrain of world rect into context v (transform world→px with scale L)
+function composeGround(v,l,LCv,L,x0,y0,vw,vh,so){ // so = 2D context receiving the sun-shadow mask (lit separately in WebGL) // draws terrain of world rect into context v (transform world→px with scale L)
  const T=[L,0,0,L,-x0*L,-y0*L];
  v.setTransform(...T); v.imageSmoothingEnabled=true; v.imageSmoothingQuality='low'; l.imageSmoothingQuality='low'; // default quality = v0.1.0's grainy minified texture
  v.fillStyle=PAT.dirt; v.fillRect(x0,y0,vw,vh);
@@ -281,14 +286,19 @@ function composeGround(v,l,LCv,L,x0,y0,vw,vh){ // draws terrain of world rect in
  for(const[x,y,k,w,fl]of puddles){const im=IM['pd_'+k];if(!im||!im.naturalWidth)continue;const h=w*im.naturalHeight/im.naturalWidth*0.5;
   const[s,t]=worldScreen(x,y);if(s+w<x0||s-w>x0+vw||t+h<y0||t-h>y0+vh)continue;
   v.save();v.translate(s,t);if(fl)v.scale(-1,1);v.globalAlpha=.92;v.drawImage(im,-w/2,-h/2,w,h);v.restore();}
- if(bakeShadows(l,LCv,T,x0,y0,vw,vh)){v.setTransform(1,0,0,1,0,0);v.globalAlpha=SUN.alpha;v.drawImage(LCv,0,0);v.globalAlpha=1;v.setTransform(...T);}
  v.drawImage(deco,-GOX,-GOY,GW,GH);
+ const any=bakeShadows(l,LCv,T,x0,y0,vw,vh);
+ if(any&&so){so.setTransform(1,0,0,1,0,0);so.clearRect(0,0,so.canvas.width,so.canvas.height);so.imageSmoothingEnabled=true;so.drawImage(LCv,0,0,LCv.width,LCv.height,0,0,so.canvas.width,so.canvas.height);}
+ return any;
 }
-function buildBase(){const L=0.5;BASE=mk(Math.ceil(GW*L),Math.ceil(GH*L));const l=mk(BASE.width,BASE.height);
- composeGround(BASE.getContext('2d'),l.getContext('2d'),l,L,-GOX,-GOY,GW,GH);}
+// a chunk = {c: terrain colour canvas, s: half-res sun-shadow mask or null}; both become GL textures on first draw
+function freeChunk(k){if(!k)return;R.free(k.c);if(k.s)R.free(k.s);}
+function clearChunks(){for(const k of chunks.values())freeChunk(k);chunks.clear();}
+function buildBase(){if(BASE)freeChunk(BASE);const L=0.5;const c=mk(Math.ceil(GW*L),Math.ceil(GH*L));const l=mk(c.width,c.height),s=mk(c.width>>1,c.height>>1);
+ const any=composeGround(c.getContext('2d'),l.getContext('2d'),l,L,-GOX,-GOY,GW,GH,s.getContext('2d'));BASE={c,s:any?s:null};}
 function renderChunk(L,ix,iy){const S=CH/L, x0=-GOX+ix*S, y0=-GOY+iy*S;
  const c=mk(CH,CH),v=c.getContext('2d');v.fillStyle='#100d0b';v.fillRect(0,0,CH,CH);
- composeGround(v,cl,CL,L,x0,y0,S,S);return c;}
+ const s=mk(CH>>1,CH>>1);const any=composeGround(v,cl,CL,L,x0,y0,S,S,s.getContext('2d'));return{c,s:any?s:null};}
 function drawGround(){
  // terrain is composed at 1 px per world unit, exactly like v0.1.0: the minified texture keeps its rough, grainy look
  const L=1, S=CH/L;
@@ -299,12 +309,9 @@ function drawGround(){
  for(let iy=iy0;iy<=iy1;iy++)for(let ix=ix0;ix<=ix1;ix++){const k=L+','+ix+','+iy;let c=chunks.get(k);
   if(c){chunks.delete(k);chunks.set(k,c);}else if(budget>0){budget--;c=renderChunk(L,ix,iy);chunks.set(k,c);}else missing=true;
   todo.push([c,ix,iy]);}
- while(chunks.size>CHUNK_MAX)chunks.delete(chunks.keys().next().value);
- if(missing||todo.some(t=>!t[0]))ctx.drawImage(BASE,-GOX,-GOY,GW,GH);
- const ov=1/(DPR*cam.z); // 1 device px overlap hides seams
- ctx.imageSmoothingQuality='low'; // chunks are drawn near 1:1 – bilinear is enough and far cheaper
- for(const[c,ix,iy]of todo)if(c)ctx.drawImage(c,-GOX+ix*S,-GOY+iy*S,S+ov,S+ov);
- ctx.imageSmoothingQuality='high';
+ while(chunks.size>CHUNK_MAX){const k=chunks.keys().next().value;freeChunk(chunks.get(k));chunks.delete(k);}
+ if(missing||todo.some(t=>!t[0]))R.ground(BASE.c,BASE.s,-GOX,-GOY,GW,GH);
+ for(const[c,ix,iy]of todo)if(c)R.ground(c.c,c.s,-GOX+ix*S,-GOY+iy*S,S,S);
 }
 
 // ---------- pathfinding (hex A*) ----------
@@ -492,12 +499,14 @@ addEventListener('keydown',e=>{
  else if(k==='g'){showGrid=!showGrid;hud();}
  else if(k===' '){centerOn(hero.fx,hero.fy);e.preventDefault();}
  else if(k==='enter')endTurn();
+ else if(k==='t'){setEnv(envI+1);toast(ENVS[envI].pl);}
+ else if(k==='l'){lightOn=!lightOn;$('oLit').checked=lightOn;localStorage.setItem('ash_lit',lightOn?1:0);toast(lightOn?'ŚWIATŁO DYNAMICZNE':'BEZ OŚWIETLENIA');}
  const s=30/cam.z; if(k==='arrowleft'||k==='a')cam.x-=s; if(k==='arrowright'||k==='d')cam.x+=s; if(k==='arrowup'||k==='w')cam.y-=s; if(k==='arrowdown'||k==='s')cam.y+=s;
 });
 $('bRotL').onclick=()=>rotate(-1);$('bRotR').onclick=()=>rotate(1);
 $('bSet').onclick=()=>{$('menu').classList.toggle('on');$('bSet').classList.toggle('on');};
 $('oGrid').onchange=e=>{showGrid=e.target.checked;};$('oCov').onchange=e=>{showCov=e.target.checked;};$('oAsh').onchange=e=>{showAsh=e.target.checked;};
-$('verTxt').textContent='DEMO v'+VERSION;
+$('verTxt').textContent='DEMO v'+VERSION+(R&&R.HDR?' · WEBGL2 HDR':' · WEBGL2');
 $('bCenter').onclick=()=>centerOn(hero.fx,hero.fy);
 $('bEnd').onclick=endTurn;
 
@@ -505,8 +514,6 @@ $('bEnd').onclick=endTurn;
 const ash=[];for(let i=0;i<120;i++)ash.push({x:Math.random(),y:Math.random(),s:.3+Math.random()*1.2,v:.008+Math.random()*.02,w:Math.random()*6});
 
 // ---------- overlay helpers ----------
-const HAZ=(()=>{const c=mk(16,16),g=c.getContext('2d');g.fillStyle='#16130f';g.fillRect(0,0,16,16);g.fillStyle='#f0c03a';
- g.beginPath();g.moveTo(0,8);g.lineTo(8,0);g.lineTo(16,0);g.lineTo(0,16);g.closePath();g.fill();g.beginPath();g.moveTo(8,16);g.lineTo(16,8);g.lineTo(16,16);g.closePath();g.fill();return ctx.createPattern(c,'repeat');})();
 var COVL={};
 function buildCoverLabels(){ // small "shield + OSŁONA (WYSOKA)" tags, rendered once at device resolution
  for(const lv of[1,2]){const txt=lv===2?'OSŁONA (WYSOKA)':'OSŁONA (ŚREDNIA)';const d=DPR,fs=12;
@@ -562,43 +569,81 @@ function step(dt){
  for(const p of ash){p.y+=p.v*dt*6;p.x+=Math.sin(T*.6+p.w)*0.0006;if(p.y>1){p.y=0;p.x=Math.random();}}
 }
 // hex outline around a world point, projected through the current camera rotation
-function hexPath(c,x,y,grow=1){c.beginPath();HCORN.forEach(([dx,dy],i)=>{const[s,t]=worldScreen(x+dx*grow,y+dy*grow);i?c.lineTo(s,t):c.moveTo(s,t);});c.closePath();}
-const cellPath=(c,i,grow)=>hexPath(c,cells[i].x,cells[i].y,grow);
+// ---------- lighting ----------
+// Day presets: ambient + sun colour for the WebGL lighting, plus fog / bloom / grade for the post pass.
+const ENVS=[
+ {pl:'ZŁOTA GODZINA',amb:[.6,.57,.55],sun:[.4,.31,.21],pts:1,fog:.2,fogC:[.42,.36,.3],bloom:.6,bloomThr:.72,gradA:[1,.745,.45],gradB:[.157,.118,.137],gradK:1,vig:.7,shK:.95},
+ {pl:'DZIEŃ',amb:[.64,.63,.61],sun:[.4,.38,.34],pts:.45,fog:.1,fogC:[.5,.47,.42],bloom:.35,bloomThr:.8,gradA:[1,.85,.65],gradB:[.2,.18,.2],gradK:.55,vig:.6,shK:.95},
+ {pl:'ZMIERZCH',amb:[.3,.28,.36],sun:[.42,.2,.1],pts:1.35,fog:.2,fogC:[.24,.19,.23],bloom:.8,bloomThr:.6,gradA:[1,.55,.3],gradB:[.08,.07,.12],gradK:1,vig:.75,shK:.9},
+ {pl:'NOC',amb:[.12,.14,.22],sun:[.06,.08,.14],pts:1.7,fog:.18,fogC:[.09,.1,.15],bloom:.95,bloomThr:.5,gradA:[.4,.45,.6],gradB:[.03,.03,.06],gradK:.4,vig:.82,shK:.8},
+];
+let envI=+(localStorage.getItem('ash_env')||0)%ENVS.length, fxOn=localStorage.getItem('ash_fx')!=='0', lightOn=localStorage.getItem('ash_lit')!=='0';
+function curEnv(){const e=Object.assign({},ENVS[envI]);
+ // direction towards the sun in light space (x right, y towards camera ×2, z up): opposite of where shadows fall
+ const U=sunVec();let hx=-U[0],hy=-U[1]*2;const l=Math.hypot(hx,hy)||1;const el=Math.atan(1/SUN.len);
+ e.sunD=[hx/l*Math.cos(el),hy/l*Math.cos(el),Math.sin(el)];
+ if(!lightOn){e.amb=[1,1,1];e.sun=[0,0,0];e.pts=0;}
+ return e;}
+// local lights: campfire, oil lamp, floodlights from props + the lit trailer window (world position, height in px)
+const LDEF={fire:{c:[1,.52,.2],i:1.7,r:360,h:16,g:84},lamp:{c:[1,.7,.36],i:1.15,r:170,h:20,g:34},flood:{c:[.86,.92,1],i:1.25,r:380,h:0,g:44},window:{c:[1,.7,.38],i:.95,r:220,h:30,g:46}};
+const EXTRA_LIGHTS=[{k:'window',x:26.3,y:6.1}];
+function sceneLights(e){const L=[];
+ const add=(k,x,y,h,f=1)=>{const d=LDEF[k];const[s,t]=worldScreen(x,y);L.push({k,x:s,y:t,h:h||d.h,r:d.r*(f>1?1:1),c:d.c,i:d.i*e.pts*f,g:d.g*f});};
+ for(const o of objs){if(!o.light||o.gone)continue;
+  if(o.light==='fire'){const f=.82+.12*Math.sin(T*13)*Math.sin(T*7.3)+.06*Math.sin(T*23.7);add('fire',o.cx,o.cy,0,f);}
+  else if(o.light==='lamp'){add('lamp',o.cx,o.cy,0,.93+.07*Math.sin(T*9+o.x));}
+  else{const r=propRect(o);add('flood',o.cx,o.cy,r?r.h*.78:70);}}
+ for(const l of EXTRA_LIGHTS)add(l.k,l.x,l.y);
+ return L;}
+
+// ---------- overlays (WebGL vector lines) ----------
+const C=(h,a=1)=>[parseInt(h.slice(1,3),16)/255,parseInt(h.slice(3,5),16)/255,parseInt(h.slice(5,7),16)/255,a];
+function hexPts(x,y,grow=1){const p=[];for(const[dx,dy]of HCORN){const[s,t]=worldScreen(x+dx*grow,y+dy*grow);p.push(s,t);}return p;}
+const cellPts=(i,grow)=>hexPts(cells[i].x,cells[i].y,grow);
+function ellPts(s,t,rx,ry,k=36){const p=[];for(let i=0;i<k;i++){const a=i/k*Math.PI*2;p.push(s+Math.cos(a)*rx,t+Math.sin(a)*ry);}return p;}
+// chain loose edge segments [ax,ay,bx,by] into polylines (so semi-transparent strokes don't double up at corners)
+function chain(segs){const key=(x,y)=>Math.round(x*4)+','+Math.round(y*4);const at=new Map(),used=new Uint8Array(segs.length),out=[];
+ segs.forEach((g,i)=>{for(const k of[key(g[0],g[1]),key(g[2],g[3])]){if(!at.has(k))at.set(k,[]);at.get(k).push(i);}});
+ for(let i=0;i<segs.length;i++){if(used[i])continue;used[i]=1;const p=[segs[i][0],segs[i][1],segs[i][2],segs[i][3]];
+  for(let dir=0;dir<2;dir++){for(;;){const ex=dir?p[0]:p[p.length-2],ey=dir?p[1]:p[p.length-1];const nx=(at.get(key(ex,ey))||[]).find(j=>!used[j]);if(nx===undefined)break;used[nx]=1;
+    const g=segs[nx];const fw=key(g[0],g[1])===key(ex,ey);const qx=fw?g[2]:g[0],qy=fw?g[3]:g[1];if(dir)p.unshift(qx,qy);else p.push(qx,qy);}}
+  const closed=p.length>6&&key(p[0],p[1])===key(p[p.length-2],p[p.length-1]);if(closed)p.length-=2;out.push({p,closed});}
+ return out;}
+let rangeLines=null;
+
+let fpsT=0,fpsN=0,fps=0,slowT=0,cpuMs=0;
 function draw(){
- ctx.setTransform(DPR,0,0,DPR,0,0);ctx.fillStyle='#100d0b';ctx.fillRect(0,0,W,H);
- ctx.setTransform(DPR*cam.z,0,0,DPR*cam.z,DPR*(W/2-cam.x*cam.z),DPR*(H/2-cam.y*cam.z));
- ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+ const env=curEnv(), lights=lightOn?sceneLights(env):[];
+ R.begin({cam:[cam.x,cam.y],z:cam.z,view:[W,H],dpr:DPR,T},env,lights);
  drawGround();
  // live shadow: only the Ranger (props and loot are baked into the ground chunks)
- {const U=sunVec();ctx.save();ctx.globalAlpha=SUN.alpha;heroShadow(U);ctx.restore();}
+ heroShadow(sunVec());
  // grid
- if(showGrid){ctx.strokeStyle='rgba(225,215,195,.2)';ctx.lineWidth=1/cam.z;ctx.beginPath();for(let i=0;i<cells.length;i++){if(!passable(i))continue;const c=cells[i];HCORN.forEach(([dx,dy],k)=>{const[p,q]=worldScreen(c.x+dx*.97,c.y+dy*.97);k?ctx.lineTo(p,q):ctx.moveTo(p,q);});ctx.closePath();}ctx.stroke();}
+ if(showGrid){for(let i=0;i<cells.length;i++){if(!passable(i))continue;R.line(cellPts(i,.97),1,[.88,.84,.76,.2],{closed:1});}}
  // AP range: every hex reachable this turn – green outline like the concept (soft glow band + dashed line)
  if(!hero.moving&&reach.size>1){
-  const rk=reachKey+'|'+rot;if(rk!==rangeKey){rangeKey=rk;rangePath=new Path2D();
+  const rk=reachKey+'|'+rot;if(rk!==rangeKey){rangeKey=rk;const segs=[];
    for(const i of reach.keys()){const c=cells[i];for(let e=0;e<6;e++){if(reach.has(c.edge[e]))continue;
-    const[a,b]=HCORN[e],[d,f]=HCORN[(e+1)%6];const A=worldScreen(c.x+a,c.y+b),B=worldScreen(c.x+d,c.y+f);rangePath.moveTo(A[0],A[1]);rangePath.lineTo(B[0],B[1]);}}}
-  ctx.lineCap='round';ctx.lineJoin='round';
-  ctx.strokeStyle='rgba(30,50,15,.5)';ctx.lineWidth=5/cam.z;ctx.stroke(rangePath);
-  ctx.setLineDash([9/cam.z,5/cam.z]);ctx.strokeStyle='rgba(165,235,105,.95)';ctx.lineWidth=2/cam.z;ctx.stroke(rangePath);ctx.setLineDash([]);}
+    const[a,b]=HCORN[e],[d,f]=HCORN[(e+1)%6];const A=worldScreen(c.x+a,c.y+b),B=worldScreen(c.x+d,c.y+f);segs.push([A[0],A[1],B[0],B[1]]);}}
+   rangeLines=chain(segs);}
+  for(const l of rangeLines)R.line(l.p,5,[.118,.196,.059,.5],{closed:l.closed});
+  for(const l of rangeLines)R.line(l.p,2,[.647,.922,.412,.95],{closed:l.closed,dash:[9,5]});}
  // planned path: dashed yellow line along the smoothed route + target hex marker
  if(!hero.moving&&hoverPath&&hoverPoly){
-  const ok=pathCost(hoverPath)<=hero.ap, col=ok?'#f2c23a':'#e2503a';
-  ctx.beginPath();hoverPoly.forEach(([x,y],i)=>{const[s,t]=worldScreen(x,y);i?ctx.lineTo(s,t):ctx.moveTo(s,t);});
-  ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle='rgba(0,0,0,.5)';ctx.lineWidth=5.5/cam.z;ctx.stroke();
-  ctx.setLineDash([11/cam.z,8/cam.z]);ctx.lineDashOffset=-T*28/cam.z;ctx.strokeStyle=col;ctx.lineWidth=3/cam.z;ctx.stroke();ctx.setLineDash([]);ctx.lineDashOffset=0;
+  const ok=pathCost(hoverPath)<=hero.ap, col=ok?C('#f2c23a'):C('#e2503a');
+  const pp=[];for(const[x,y]of hoverPoly){const[s,t]=worldScreen(x,y);pp.push(s,t);}
+  R.line(pp,5.5,[0,0,0,.5]);R.line(pp,3,col,{dash:[11,8],offset:-T*28,nocap:1});
   const li=hoverPath[hoverPath.length-1],c=cells[li];
-  cellPath(ctx,li,.92);ctx.fillStyle=ok?'rgba(242,194,58,.22)':'rgba(226,80,58,.22)';ctx.fill();ctx.strokeStyle=col;ctx.lineWidth=1.6/cam.z;ctx.stroke();
+  const hx=cellPts(li,.92);R.fill(hx,ok?[.95,.76,.23,.22]:[.89,.31,.23,.22]);R.line(hx,1.6,col,{closed:1});
   // corner brackets
-  const g=1.08+.04*Math.sin(T*4);ctx.beginPath();
-  for(let i=0;i<6;i+=1){const P0=worldScreen(c.x+HCORN[i][0]*g,c.y+HCORN[i][1]*g);
-   for(const j of[(i+1)%6,(i+5)%6]){const P1=worldScreen(c.x+HCORN[j][0]*g,c.y+HCORN[j][1]*g);ctx.moveTo(P0[0],P0[1]);ctx.lineTo(P0[0]+(P1[0]-P0[0])*.22,P0[1]+(P1[1]-P0[1])*.22);}}
-  ctx.strokeStyle=col;ctx.lineWidth=2.4/cam.z;ctx.stroke();
+  const g=1.08+.04*Math.sin(T*4);
+  for(let i=0;i<6;i++){const P0=worldScreen(c.x+HCORN[i][0]*g,c.y+HCORN[i][1]*g);
+   for(const j of[(i+1)%6,(i+5)%6]){const P1=worldScreen(c.x+HCORN[j][0]*g,c.y+HCORN[j][1]*g);R.line([P0[0],P0[1],P0[0]+(P1[0]-P0[0])*.22,P0[1]+(P1[1]-P0[1])*.22],2.4,col);}}
   // crosshair
-  const[s,t]=worldScreen(c.x,c.y);ctx.beginPath();ctx.ellipse(s,t,9,4.5,0,0,7);ctx.moveTo(s-16,t);ctx.lineTo(s+16,t);ctx.moveTo(s,t-8);ctx.lineTo(s,t+8);ctx.lineWidth=1.6/cam.z;ctx.stroke();
- } else if(hover!==null&&!hero.moving){cellPath(ctx,hover,.95);ctx.strokeStyle='rgba(240,220,190,.35)';ctx.lineWidth=1.5/cam.z;ctx.stroke();}
+  const[s,t]=worldScreen(c.x,c.y);R.line(ellPts(s,t,9,4.5,24),1.6,col,{closed:1});R.line([s-16,t,s+16,t],1.6,col);R.line([s,t-8,s,t+8],1.6,col);
+ } else if(hover!==null&&!hero.moving){R.line(cellPts(hover,.95),1.5,[.94,.86,.75,.35],{closed:1});}
  // hero base ring
- {hexPath(ctx,hero.fx,hero.fy,.88);ctx.fillStyle='rgba(127,192,72,.12)';ctx.fill();ctx.strokeStyle='rgba(165,235,105,.9)';ctx.lineWidth=2.2/cam.z;ctx.stroke();}
+ {const p=hexPts(hero.fx,hero.fy,.88);R.fill(p,[.5,.75,.28,.12]);R.line(p,2.2,[.647,.922,.412,.9],{closed:1});}
  // sprites, depth-sorted
  const list=[];
  for(const o of objs){if(o.gone)continue;const c=rotC(o.cx,o.cy);o._depth=c[0]+c[1]-(o.trap?50:0);list.push(o);}
@@ -615,7 +660,7 @@ function draw(){
    if(hc[0]>=rx1-.02||hc[1]>=ry1-.02)at=i+1;else heroOcc.push(o);}
   heroOcc=heroOcc.filter(o=>list.indexOf(o)>=at);}
  list.splice(at,0,{hero:1});
- const lights=[], covL=[];
+ const covL=[], occ=new Set(heroOcc);
  for(const o of list){
   if(o.hero){drawHero();continue;}
   const vi=o.name.startsWith('bush')?0:(o.dir+rot)%4; const key=o.name+'_'+(o.name.startsWith('bush')?'NW':DIRS[vi]); const img=IM[key];
@@ -623,33 +668,32 @@ function draw(){
   const c=rotC(o.cx,o.cy);const[s,t]=iso(c[0],c[1]);
   const w=o.fp*TW*o.k, h=w*img.naturalHeight/img.naturalWidth;
   const by=t+o.fp*TH/2*0.82; const x0=s-w/2,y0=by-h;
-  ctx.drawImage(img,x0,y0,w,h); o._img=img;o._bb=[x0,y0,x0+w,by];
-  if(o.loot&&!o.gone){const pulse=.5+.5*Math.sin(T*3+o.x);ctx.save();ctx.globalAlpha=.35+.35*pulse;ctx.strokeStyle='#e8a04a';ctx.lineWidth=2/cam.z;ctx.beginPath();ctx.ellipse(s,t,TW*.42,TH*.42,0,0,7);ctx.stroke();ctx.restore();}
+  if(occ.has(o))R.stencil(1);
+  R.rect(img,0,0,img.naturalWidth,img.naturalHeight,x0,y0,w,h,{foot:[s,by],lit:1});
+  if(occ.has(o))R.stencil(0);
+  o._img=img;o._bb=[x0,y0,x0+w,by];
+  if(o.loot&&!o.gone){const pulse=.5+.5*Math.sin(T*3+o.x);R.line(ellPts(s,t,TW*.42,TH*.42),2,[.91,.63,.29,.35+.35*pulse],{closed:1});}
   if(o.cover&&coverShow.has(o))covL.push([o,s,by]);
-  if(o.light)lights.push([o.light,s,t-(o.light==='flood'?h*.8:o.light==='lamp'?h*.5:h*.35)]);
  }
  if(heroOcc.length)heroXray();
  // cover edges (yellow/black hazard stripes) for the hero's hex and the hovered hex
  if(!hero.moving){const hz=[hero.c];if(hover!==null&&hoverPath)hz.push(hover);
-  ctx.save();ctx.strokeStyle=HAZ;ctx.lineWidth=6/cam.z;ctx.globalAlpha=.9;ctx.lineCap='butt';
   for(const ci of hz){const c=cells[ci];for(let e=0;e<6;e++){const n=c.edge[e];if(n<0)continue;const o=cells[n].occ;if(o<0||!objs[o].cover||objs[o].gone)continue;
    const[a,b]=HCORN[e],[d,f]=HCORN[(e+1)%6];const A=worldScreen(c.x+a*.9,c.y+b*.9),B=worldScreen(c.x+d*.9,c.y+f*.9);
-   ctx.beginPath();ctx.moveTo(A[0],A[1]);ctx.lineTo(B[0],B[1]);ctx.stroke();}}
-  ctx.restore();}
- // lights (additive)
- ctx.save();ctx.globalCompositeOperation='lighter';
- for(const[k,s,t]of lights){const f=k==='fire'?.75+.25*Math.sin(T*13)*Math.sin(T*7.3):1;const R=(k==='fire'?170:k==='lamp'?70:150)*f;
-  const g=ctx.createRadialGradient(s,t,0,s,t,R);g.addColorStop(0,k==='flood'?'rgba(255,240,200,.22)':'rgba(255,140,50,.30)');g.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=g;ctx.beginPath();ctx.ellipse(s,t,R,R*.7,0,0,7);ctx.fill();}
- ctx.restore();
- // screen-space: haze, ash, vignette
- ctx.setTransform(DPR,0,0,DPR,0,0);
- if(SUNG){ctx.fillStyle=SUNG;ctx.fillRect(0,0,W,H);}
- if(showAsh){ctx.fillStyle='rgba(215,205,190,.55)';ctx.beginPath();for(const p of ash){ctx.moveTo(p.x*W+p.s,p.y*H);ctx.arc(p.x*W,p.y*H,p.s,0,7);}ctx.fill();}
- const vg=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*.35,W/2,H/2,Math.max(W,H)*.75);vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba(8,6,5,.7)');ctx.fillStyle=vg;ctx.fillRect(0,0,W,H);
- // cover labels (pre-rendered bitmaps, fixed screen size)
+   R.line([A[0],A[1],B[0],B[1]],6,[1,1,1,.9],{pattern:1,nocap:1});}}}
+ // light sources glow (additive → feeds the bloom)
+ if(lightOn){R.blend(true);
+  for(const l of lights){const g=l.g,k=env.pts>.6?1:.6;R.rect(R.GLOW,0,0,128,128,l.x-g,l.y-l.h-g*.75,g*2,g*1.5,{tint:[l.c[0]*.55*k*Math.min(1.4,l.i),l.c[1]*.55*k*Math.min(1.4,l.i),l.c[2]*.55*k*Math.min(1.4,l.i),1],bump:0});}
+  R.blend(false);}
+ // falling ash (screen space)
+ if(showAsh){const z=cam.z;for(const p of ash){const x=(p.x*W-W/2)/z+cam.x,y=(p.y*H-H/2)/z+cam.y,r=p.s*1.4/z;R.rect(R.DOT,0,0,16,16,x-r,y-r,r*2,r*2,{tint:[.84,.8,.75,.55],bump:0});}}
+ R.post(fxOn);
+ // cover labels (pre-rendered bitmaps, fixed screen size) – after post so they stay crisp and unshaded
  if(showCov&&!hero.moving)for(const[o,s,t]of covL){const L=COVL[o.cover];const x=(s-cam.x)*cam.z+W/2,y=(t-cam.y)*cam.z+H/2-14;
   if(x<-100||y<-40||x>W+100||y>H+40)continue;
-  if(Math.abs(x-tagXY[0])<L.w/2+105&&y>tagXY[1]-70&&y<tagXY[1]+L.h+6)continue;ctx.drawImage(L.c,Math.round(x-L.w/2),Math.round(y-L.h),L.w,L.h);}
+  if(Math.abs(x-tagXY[0])<L.w/2+105&&y>tagXY[1]-70&&y<tagXY[1]+L.h+6)continue;
+  const sx=Math.round(x-L.w/2),sy=Math.round(y-L.h);R.rect(L.c,0,0,L.c.width,L.c.height,(sx-W/2)/cam.z+cam.x,(sy-H/2)/cam.z+cam.y,L.w/cam.z,L.h/cam.z,{bump:0});}
+ R.end();
 }
 function heroFrame(){ // what the Ranger shows this frame: {img,sx,sy,sw,sh,x0,y0,w,h,s,t,flip,rotA}
  const c=rotC(hero.fx,hero.fy);const[s,t]=iso(c[0],c[1]);
@@ -667,38 +711,46 @@ function heroFrame(){ // what the Ranger shows this frame: {img,sx,sy,sw,sh,x0,y
  const scale=0.40; const w=img.naturalWidth*scale,h=img.naturalHeight*scale;
  const bob=hero.moving?Math.abs(Math.sin(hero.bob))*3:Math.sin(T*1.6)*0.6;
  return{img,sx:0,sy:0,sw:img.naturalWidth,sh:img.naturalHeight,x0:s-w/2,y0:t+6-h-bob,w,h,s,t,flip:hero.face,rotA:hero.moving?Math.sin(hero.bob)*0.03:0};}
+// shadow of an image region as a sheared, blurred silhouette (WebGL quad); mx = mirror the result around x=mx
+function castShadowGL(img,sx,sy,sw,sh,x0,y0,w,h,px,py,U,mx){
+ const S=sil(img),f=w/sw,p=SILP/SILSC*f,c=-SUN.len*U[0],d=-SUN.len*U[1];
+ const X0=x0-px-p,Y0=y0-py-p,X1=X0+w+2*p,Y1=Y0+h+2*p;
+ const P=(X,Y)=>{let x=X+c*Y+px;if(mx!==undefined)x=2*mx-x;return[x,d*Y+py];};
+ const a=P(X0,Y0),b=P(X1,Y0),e=P(X1,Y1),g=P(X0,Y1);
+ R.quad(S,sx*SILSC,sy*SILSC,sw*SILSC+SILP*2,sh*SILSC+SILP*2,[...a,...b,...e,...g],{mode:2,tint:[.043,.031,.024,SUN.alpha],bump:0});}
 function heroShadow(U){const f=heroFrame();if(!f)return;
- if(f.flip<0){ // mirrored pose: mirror the silhouette around the Ranger's axis
-  ctx.save();ctx.translate(f.s,0);ctx.scale(-1,1);castShadow(ctx,f.img,f.sx,f.sy,f.sw,f.sh,f.x0-f.s,f.y0,f.w,f.h,0,f.t+4,[-U[0],U[1]]);ctx.restore();}
- else castShadow(ctx,f.img,f.sx,f.sy,f.sw,f.sh,f.x0,f.y0,f.w,f.h,f.s,f.t+4,U);}
-const XR=new Map();
-function xray(img){let c=XR.get(img);if(c)return c;c=mk(img.naturalWidth,img.naturalHeight);const g=c.getContext('2d');
- g.drawImage(img,0,0);g.globalCompositeOperation='source-in';g.fillStyle='#f0a050';g.fillRect(0,0,c.width,c.height);XR.set(img,c);return c;}
-const XG=mk(4,4),xg=XG.getContext('2d'),XM=mk(4,4),xm=XM.getContext('2d');
-function heroXray(){ // hidden behind a prop: show a warm ghost of the Ranger only where the prop covers her
- const f=heroFrame();if(!f)return;const k=cam.z*DPR,bx=f.x0-4,byy=f.y0-4,bw=f.w+8,bh=f.h+8;
- const W2=Math.ceil(bw*k),H2=Math.ceil(bh*k);if(XG.width<W2||XG.height<H2){XG.width=XM.width=Math.max(W2,XG.width);XG.height=XM.height=Math.max(H2,XG.height);}
- for(const g of[xg,xm]){g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='source-over';g.globalAlpha=1;g.clearRect(0,0,W2,H2);g.setTransform(k,0,0,k,-bx*k,-byy*k);}
- for(const o of heroOcc){const r=propRect(o);if(r)xm.drawImage(r.img,r.x0,r.y0,r.w,r.h);}
- const X=xray(f.img);xg.save();
- if(f.flip!==1||f.rotA){xg.translate(f.s,f.t+6);xg.scale(f.flip,1);xg.rotate(f.rotA);xg.translate(-f.s,-f.t-6);}
- xg.globalAlpha=.55;xg.drawImage(f.img,f.sx,f.sy,f.sw,f.sh,f.x0,f.y0,f.w,f.h);
- xg.globalAlpha=.4;xg.drawImage(X,f.sx,f.sy,f.sw,f.sh,f.x0,f.y0,f.w,f.h);xg.restore();
- xg.setTransform(1,0,0,1,0,0);xg.globalAlpha=1;xg.globalCompositeOperation='destination-in';xg.drawImage(XM,0,0);xg.globalCompositeOperation='source-over';
- ctx.drawImage(XG,0,0,W2,H2,bx,byy,W2/k,H2/k);}
+ if(f.flip<0)castShadowGL(f.img,f.sx,f.sy,f.sw,f.sh,f.x0-f.s,f.y0,f.w,f.h,0,f.t+4,[-U[0],U[1]],f.s/2); // mirrored pose
+ else castShadowGL(f.img,f.sx,f.sy,f.sw,f.sh,f.x0,f.y0,f.w,f.h,f.s,f.t+4,U);}
+// corners of the hero frame, with the mirror / sway of the old single-facing poses
+function heroCorners(f){const px=f.s,py=f.t+6,co=Math.cos(f.rotA),si=Math.sin(f.rotA);
+ const P=(x,y)=>{x-=px;y-=py;let rx=x*co-y*si,ry=x*si+y*co;rx*=f.flip;return[rx+px,ry+py];};
+ return[...P(f.x0,f.y0),...P(f.x0+f.w,f.y0),...P(f.x0+f.w,f.y0+f.h),...P(f.x0,f.y0+f.h)];}
+function heroXray(){ // hidden behind a prop: warm ghost of the Ranger, only where the occluding props cover her (stencil)
+ const f=heroFrame();if(!f)return;R.stencil(2);R.quad(f.img,f.sx,f.sy,f.sw,f.sh,heroCorners(f),{mode:1,a:.62,bump:0});R.stencil(0);}
 function drawHero(){
  const f=heroFrame();if(!f)return;
- ctx.fillStyle='rgba(10,8,6,.32)';ctx.beginPath();ctx.ellipse(f.s,f.t+2,TW*.2,TH*.15,0,0,7);ctx.fill(); // contact shadow
- if(f.flip===1&&!f.rotA){ctx.drawImage(f.img,f.sx,f.sy,f.sw,f.sh,f.x0,f.y0,f.w,f.h);return;}
- ctx.save();ctx.translate(f.s,f.t+6);ctx.scale(f.flip,1);ctx.rotate(f.rotA);
- ctx.drawImage(f.img,f.sx,f.sy,f.sw,f.sh,f.x0-f.s,f.y0-f.t-6,f.w,f.h);ctx.restore();
+ R.fill(ellPts(f.s,f.t+2,TW*.2,TH*.15,20),[.04,.03,.024,.32]); // contact shadow
+ R.quad(f.img,f.sx,f.sy,f.sw,f.sh,heroCorners(f),{foot:[f.s,f.t+6],lit:1,bump:.6});
 }
-function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;try{step(dt);draw();placeUI();}catch(e){console.error(e);}requestAnimationFrame(loop);}
+function loop(now){const dt=Math.min(.05,(now-last)/1000),raw=now-last;last=now;
+ const t0=performance.now();try{step(dt);draw();placeUI();}catch(e){console.error(e);}cpuMs=cpuMs*.95+(performance.now()-t0)*.05;
+ // frame-time watchdog: if the game runs below ~40 fps for 2 s, render at a lower resolution (min 0.5× device px)
+ fpsN++;fpsT+=raw;if(fpsT>=1000){fps=Math.round(fpsN*1000/fpsT);fpsN=0;fpsT=0;$('fpsTxt').textContent=fps+' FPS · '+Math.round(DPR*100)/100+'×';
+  if(!QS.has('noauto')){if(fps<40&&RS>.55){slowT++;if(slowT>=2){RS=Math.max(.5,RS*.8);slowT=0;resize();}}else slowT=0;}}
+ requestAnimationFrame(loop);}
+
+// ---------- lighting options ----------
+function setEnv(i){envI=i%ENVS.length;localStorage.setItem('ash_env',envI);$('envTxt').textContent=ENVS[envI].pl;}
+$('bEnv').onclick=()=>setEnv(envI+1);setEnv(envI);
+$('oLit').checked=lightOn;$('oLit').onchange=e=>{lightOn=e.target.checked;localStorage.setItem('ash_lit',lightOn?1:0);};
+$('oFx').checked=fxOn;$('oFx').onchange=e=>{fxOn=e.target.checked;localStorage.setItem('ash_fx',fxOn?1:0);};
 
 // ---------- boot ----------
 function ready(){return loaded>=toLoad;}
-window.__a={useSkill,setHover,click,get hoverPath(){return hoverPath},cam,hero,objs,cells,findPath,hexDist,nbrs,get rot(){return rot},get inv(){return inv},scr:(x,y)=>{const[s,t]=worldScreen(x,y);return[(s-cam.x)*cam.z+W/2,(t-cam.y)*cam.z+H/2]}};
+window.__a={get occ(){return heroOcc.map(o=>o.name)},setEnv:i=>setEnv(i),rotate,get fps(){return fps},get cpuMs(){return cpuMs},get calls(){return R.drawCalls},useSkill,setHover,click,get hoverPath(){return hoverPath},cam,hero,objs,cells,findPath,hexDist,nbrs,get rot(){return rot},get inv(){return inv},scr:(x,y)=>{const[s,t]=worldScreen(x,y);return[(s-cam.x)*cam.z+W/2,(t-cam.y)*cam.z+H/2]}};
 const startBtn=$('start');startBtn.textContent='ŁADOWANIE…';
+if(!R){startBtn.textContent='BRAK WEBGL2';startBtn.disabled=true;$('title').querySelector('.help').textContent='Ta przeglądarka nie obsługuje WebGL2 – uruchom grę w aktualnym Chrome, Edge, Firefoksie lub Safari.';throw new Error('WebGL2 unavailable');}
+cv.addEventListener('webglcontextlost',e=>{e.preventDefault();setTimeout(()=>location.reload(),300);});
 const wait=setInterval(()=>{startBtn.textContent=ready()?'START':`ŁADOWANIE ${loaded}/${toLoad}`;if(ready()){clearInterval(wait);buildGround();buildCoverLabels();centerOn(hero.fx,hero.fy);cam.z=Math.min(1.1,Math.max(.6,W/1100));hud();requestAnimationFrame(loop);}},100);
 startBtn.onclick=()=>{if(!ready())return;$('tag').style.display='block';$('title').style.opacity=0;setTimeout(()=>$('title').remove(),600);log('Posterunek B-14. Przeszukaj teren i zbierz łup.');log('Kliknij heks, by iść. Zielona linia = zasięg AP w tej turze.');};
 }

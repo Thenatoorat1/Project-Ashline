@@ -13,7 +13,9 @@ Grywalne demo mapy (posterunek B-14) działa w przeglądarce: [game/index.html](
 - izometryczna mapa 34×34 na **siatce heksagonalnej** (heksy flat-top, w obrocie o 90° widoczne jako pointy-top) z 4 obrotami kamery (każdy obiekt ma 4 widoki: NW, NE, SW, SE),
 - ruch po heksach (A*, 1 AP za heks, ×1,5 w przykucu) z obrysem zasięgu AP,
 - osłony, przykucnięcie i celowanie,
-- łup do zebrania i ekwipunek.
+- łup do zebrania i ekwipunek,
+- **render WebGL2** (`game/render-gl.js`) z oświetleniem per piksel: ambient + ciepłe słońce (cienie słońca wypalone w kawałkach terenu) + do 16 świateł lokalnych (ognisko z migotaniem, lampa naftowa, reflektory, okno przyczepy); normalne sprite'ów wyliczane w locie z jasności grafiki; post-proces: poświata (bloom), dryfująca mgła/kurz rozświetlana przez światła, gradient słońca, winieta, ziarno,
+- 4 pory dnia (klawisz **T**: złota godzina, dzień, zmierzch, noc), **L** włącza/wyłącza światło dynamiczne; w ustawieniach licznik FPS, a gdy gra spada poniżej ~40 FPS, sama obniża rozdzielczość renderu (`?noauto` to wyłącza).
 
 ## Struktura
 
