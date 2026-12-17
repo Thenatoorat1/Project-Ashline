@@ -1,6 +1,6 @@
 {
 'use strict';
-const VERSION='0.4.0';
+const VERSION='0.5.0';
 const N=34, TW=96, TH=48;
 // ---------- hex grid ----------
 // Flat-top hexes laid on the ground plane, aligned to the screen in the default view
@@ -155,7 +155,8 @@ for(const n of ['idle','walk','aim','crouch','ready']) load('r_'+n,`assets/range
 const STAND_FRAME=2;
 const WDIRS=['E','SE','S','SW','W','NW','N','NE']; // screen directions, clockwise from screen-right
 for(const d of WDIRS) load('w_'+d,`assets/ranger/walk_${d}.webp`);
-for(const n of ['dirt','asphalt','gravel','grass','ash']) load('t_'+n,`assets/tex_${n}.webp`);
+for(const n of ['dirt','asphalt','gravel','grass','ash']) load('t_'+n,`assets/tex_${n}.jpg`); // seamless tiles generated from the battle-screen concept
+for(let i=0;i<4;i++) load('pd_'+i,`assets/puddle_${i}.png`);
 
 // ---------- camera / rotation ----------
 let rot=0, cam={x:0,y:0,z:1}, W=0,H=0,DPR=1;
@@ -182,6 +183,12 @@ const TEXN=['dirt','asphalt','gravel','grass','ash'], LAYERS=[3,2,4,1];
 let masks=[], deco=null, PAT={};
 const mk=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;};
 seed=77; const specks=[];for(let i=0;i<1400;i++)specks.push([rnd()*N,rnd()*N,rnd(),1+rnd()*2.2,0.7+rnd()*1.2,rnd()]);
+// rain puddles with a sky reflection (concept look): only on open dirt/asphalt hexes, never on the start hex
+seed=515; const puddles=[];
+for(let t=0;t<400&&puddles.length<16;t++){const i=Math.floor(rnd()*cells.length),c=cells[i];
+ if(c.occ>=0||i===START||(c.g!==0&&c.g!==1))continue;
+ if(puddles.some(p=>Math.hypot(p[0]-c.x,p[1]-c.y)<3.2))continue;
+ puddles.push([c.x+(rnd()-.5)*.5,c.y+(rnd()-.5)*.5,Math.floor(rnd()*4),TW*(0.85+rnd()*0.9),rnd()<.5]);}
 function buildGround(){
  // textures are pre-shrunk with nearest-neighbour sampling: this keeps the rough, grainy look of v0.1.0 on every GPU/browser
  for(const n of TEXN){const im=IM['t_'+n],w=Math.round(im.naturalWidth*0.6),h=Math.round(im.naturalHeight*0.32);
@@ -228,6 +235,9 @@ function composeGround(v,l,LCv,L,x0,y0,vw,vh){ // draws terrain of world rect in
  {const A=worldScreen(0,16),B=worldScreen(N,16);v.moveTo(A[0],A[1]);v.lineTo(B[0],B[1]);}v.stroke();v.restore();
  for(const[x,y,c,rw,rh,a]of specks){const[s,t]=worldScreen(x,y);if(s<x0-4||s>x0+vw+4||t<y0-4||t>y0+vh+4)continue;
   v.fillStyle=c<.5?`rgba(30,26,22,${.3+a*.4})`:`rgba(190,178,160,${.15+a*.25})`;v.beginPath();v.ellipse(s,t,rw,rh,0,0,7);v.fill();}
+ for(const[x,y,k,w,fl]of puddles){const im=IM['pd_'+k];if(!im||!im.naturalWidth)continue;const h=w*im.naturalHeight/im.naturalWidth*0.5;
+  const[s,t]=worldScreen(x,y);if(s+w<x0||s-w>x0+vw||t+h<y0||t-h>y0+vh)continue;
+  v.save();v.translate(s,t);if(fl)v.scale(-1,1);v.globalAlpha=.92;v.drawImage(im,-w/2,-h/2,w,h);v.restore();}
  v.drawImage(deco,-GOX,-GOY,GW,GH);
 }
 function buildBase(){const L=0.5;BASE=mk(Math.ceil(GW*L),Math.ceil(GH*L));const l=mk(BASE.width,BASE.height);
