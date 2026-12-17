@@ -10,8 +10,8 @@ Pierwsza postać: **The Wasteland Ranger** (kryptonim *Ranger*) – grywalny boh
 
 Grywalne demo mapy (posterunek B-14) działa w przeglądarce: [game/index.html](game/index.html).
 
-- izometryczna mapa 34×34 z 4 obrotami kamery (każdy obiekt ma 4 widoki: NW, NE, SW, SE),
-- ruch po siatce (A*) z kosztem w punktach akcji,
+- izometryczna mapa 34×34 na **siatce heksagonalnej** (heksy flat-top, w obrocie o 90° widoczne jako pointy-top) z 4 obrotami kamery (każdy obiekt ma 4 widoki: NW, NE, SW, SE),
+- ruch po heksach (A*, 1 AP za heks, ×1,5 w przykucu) z obrysem zasięgu AP,
 - osłony, przykucnięcie i celowanie,
 - łup do zebrania i ekwipunek.
 
@@ -22,7 +22,7 @@ Grywalne demo mapy (posterunek B-14) działa w przeglądarce: [game/index.html](
 | `game/` | demo: `index.html`, `game.js`, `assets/` (tekstury, rekwizyty, pozy Rangera) |
 | `logo/` | logo w wersji jasnej i ciemnej, z tłem i przezroczyste |
 | `sprites_wyciete/` | sprite'y wycięte z arkuszy koncepcyjnych |
-| `tools/` | skrypty Pythona do wycinania sprite'ów (klucz magenta), nazywania i tekstur |
+| `tools/` | skrypty Pythona do wycinania sprite'ów (klucz magenta), nazywania i tekstur; `sr_build.py` + `upscale.py` – powiększanie ×2 sieci Real-ESRGAN (ONNX, bez GPU) |
 
 ## Uruchomienie lokalnie
 
@@ -30,3 +30,15 @@ Grywalne demo mapy (posterunek B-14) działa w przeglądarce: [game/index.html](
 python3 -m http.server
 ```
 i otwórz http://localhost:8000/game/
+
+## Ostrość grafiki
+
+Rekwizyty i tekstury terenu są przeskalowane ×2 siecią Real-ESRGAN (`realesr-general-x4v3`):
+
+```
+python3 tools/sr_build.py realesr-general-x4v3.pth sr.onnx      # jednorazowo: .pth -> ONNX
+python3 tools/upscale.py sr.onnx 2 sprite game/assets/props/*.webp
+python3 tools/upscale.py sr.onnx 2 tile   game/assets/tex_*.webp  # tekstury bez szwów
+```
+
+Teren nie jest już cache'owany w rozdzielczości 1×: miękkie maski warstw są w buforze, a tekstury próbkowane są wprost w rozdzielczości ekranu (z DPR), więc przy zoomie zostają ostre. Nowe sprite'y najlepiej generować od razu w wysokiej rozdzielczości (jeden obiekt na obraz).
