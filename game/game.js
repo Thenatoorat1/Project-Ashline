@@ -1,6 +1,6 @@
 {
 'use strict';
-const VERSION='0.1.0';
+const VERSION='0.2.1';
 const N=34, TW=96, TH=48;
 const cv=document.getElementById('c'), ctx=cv.getContext('2d');
 const $=id=>document.getElementById(id);
