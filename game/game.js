@@ -1,6 +1,6 @@
 {
 'use strict';
-const VERSION='0.5.0';
+const VERSION='0.6.0';
 const N=34, TW=96, TH=48;
 // ---------- hex grid ----------
 // Flat-top hexes laid on the ground plane, aligned to the screen in the default view
@@ -170,7 +170,8 @@ function screenToCell(sx,sy){ // screen px -> hex cell index (or -1)
  const rx=(wx/(TW/2)+wy/(TH/2))/2, ry=(wy/(TH/2)-wx/(TW/2))/2;
  const [x,y]=unrotC(rx,ry); return cellAtWorld(x,y);
 }
-function resize(){if(COVL&&COVL[1])setTimeout(buildCoverLabels);DPR=Math.min(window.devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;cv.style.width=W+'px';cv.style.height=H+'px';}
+let SUNG=null;function sunGrade(){const g=ctx.createLinearGradient(W,0,0,H);g.addColorStop(0,'rgba(255,190,115,.2)');g.addColorStop(.45,'rgba(200,150,100,.05)');g.addColorStop(1,'rgba(40,30,35,.2)');SUNG=g;}
+function resize(){if(COVL&&COVL[1])setTimeout(buildCoverLabels);DPR=Math.min(window.devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;cv.style.width=W+'px';cv.style.height=H+'px';sunGrade();}
 addEventListener('resize',resize);resize();
 function centerOn(x,y){const[s,t]=worldScreen(x,y);cam.x=s;cam.y=t;}
 
@@ -215,6 +216,47 @@ function buildGround(){
  g.beginPath();g.rect(-GW,-GH,GW*3,GH*3);poly(g,3.8);g.fillStyle='#100d0b';g.fill('evenodd');
  chunks.clear(); buildBase();
 }
+// ---------- sun & cast shadows ----------
+// The sun is fixed in the world, so shadows turn together with the map when the camera rotates.
+// Shadows are the sprite's own silhouette, sheared along the sun direction (long, soft – rendered from a low-res
+// silhouette). Static props are baked once into the ground chunks; only loot and the Ranger are drawn every frame.
+const SUN={wx:0.2,wy:1,len:2.1,alpha:.5};
+{const l=Math.hypot(SUN.wx,SUN.wy);SUN.wx/=l;SUN.wy/=l;}
+function sunVec(){const a=SUN.wx,b=SUN.wy;const[dx,dy]=rot===0?[a,b]:rot===1?[-b,a]:rot===2?[-a,-b]:[b,-a];
+ return[(dx-dy)/Math.SQRT2,(dx+dy)/2/Math.SQRT2];}
+const SIL=new Map(), SILSC=0.3, SILP=3;
+function sil(img){let s=SIL.get(img);if(s)return s;
+ const w=Math.max(1,Math.round(img.naturalWidth*SILSC)),h=Math.max(1,Math.round(img.naturalHeight*SILSC));
+ const c=mk(w+SILP*2,h+SILP*2),g=c.getContext('2d');
+ try{g.filter='blur(1.2px)';}catch(e){}
+ g.drawImage(img,SILP,SILP,w,h);g.filter='none';g.globalCompositeOperation='source-in';g.fillStyle='#0b0806';g.fillRect(0,0,c.width,c.height);
+ s=c;SIL.set(img,s);return s;}
+// draw the shadow of image region (sx,sy,sw,sh) shown at screen rect (x0,y0,w,h) with ground pivot (px,py)
+function castShadow(g,img,sx,sy,sw,sh,x0,y0,w,h,px,py,U){
+ const S=sil(img),f=w/sw,p=SILP/SILSC*f;
+ g.save();g.transform(1,0,-SUN.len*U[0],-SUN.len*U[1],px,py);
+ g.drawImage(S,sx*SILSC,sy*SILSC,sw*SILSC+SILP*2,sh*SILSC+SILP*2,x0-px-p,y0-py-p,w+2*p,h+2*p);
+ g.restore();}
+function propRect(o){
+ const bush=o.name.startsWith('bush');const img=IM[o.name+'_'+(bush?'NW':DIRS[(o.dir+rot)%4])];
+ if(!img||!img.complete||!img.naturalWidth)return null;
+ const c=rotC(o.cx,o.cy);const[s,t]=iso(c[0],c[1]);
+ const w=o.fp*TW*o.k,h=w*img.naturalHeight/img.naturalWidth,by=t+o.fp*TH/2*0.82;
+ return{img,s,t,by,x0:s-w/2,y0:by-h,w,h};}
+function propShadow(g,o,U){const r=propRect(o);if(!r)return;
+ castShadow(g,r.img,0,0,r.img.naturalWidth,r.img.naturalHeight,r.x0,r.y0,r.w,r.h,r.s,(r.t+r.by)/2,U);}
+// baked part: every static prop whose shadow can reach the rect
+function bakeShadows(l,LCv,T,x0,y0,vw,vh){
+ const U=sunVec();l.globalCompositeOperation='source-over';l.setTransform(1,0,0,1,0,0);l.clearRect(0,0,LCv.width,LCv.height);l.setTransform(...T);
+ let any=false;
+ for(const o of objs){if(o.trap||o.gone)continue;const r=propRect(o);if(!r)continue;
+  const ext=r.h*SUN.len+20, bx0=Math.min(r.x0,r.x0+U[0]*ext)-20, bx1=Math.max(r.x0+r.w,r.x0+r.w+U[0]*ext)+20, by0=Math.min(r.y0,r.y0+U[1]*ext)-20, by1=Math.max(r.by,r.by+U[1]*ext)+20;
+  if(bx1<x0||bx0>x0+vw||by1<y0||by0>y0+vh)continue;
+  castShadow(l,r.img,0,0,r.img.naturalWidth,r.img.naturalHeight,r.x0,r.y0,r.w,r.h,r.s,(r.t+r.by)/2,U);any=true;}
+ return any;}
+function dropShadowChunks(o){const r=propRect(o);if(!r)return;const U=sunVec(),ext=r.h*SUN.len+40;
+ const bx0=Math.min(r.x0,r.x0+U[0]*ext)-40,bx1=Math.max(r.x0+r.w,r.x0+r.w+U[0]*ext)+40,by0=Math.min(r.y0,r.y0+U[1]*ext)-40,by1=Math.max(r.by,r.by+U[1]*ext)+40;
+ for(const k of[...chunks.keys()]){const[L,ix,iy]=k.split(',').map(Number),S=CH/L,x0=-GOX+ix*S,y0=-GOY+iy*S;if(x0>bx1||x0+S<bx0||y0>by1||y0+S<by0)continue;chunks.delete(k);}}
 // Ground is composed into world-space chunks (CH×CH px) at a resolution level matched to zoom×DPR,
 // kept in a small LRU cache. Panning/following only blits cached chunks; new chunks are rendered a few per frame.
 // A low-res full-map composite (BASE) fills any chunk that is not ready yet.
@@ -238,6 +280,7 @@ function composeGround(v,l,LCv,L,x0,y0,vw,vh){ // draws terrain of world rect in
  for(const[x,y,k,w,fl]of puddles){const im=IM['pd_'+k];if(!im||!im.naturalWidth)continue;const h=w*im.naturalHeight/im.naturalWidth*0.5;
   const[s,t]=worldScreen(x,y);if(s+w<x0||s-w>x0+vw||t+h<y0||t-h>y0+vh)continue;
   v.save();v.translate(s,t);if(fl)v.scale(-1,1);v.globalAlpha=.92;v.drawImage(im,-w/2,-h/2,w,h);v.restore();}
+ if(bakeShadows(l,LCv,T,x0,y0,vw,vh)){v.setTransform(1,0,0,1,0,0);v.globalAlpha=SUN.alpha;v.drawImage(LCv,0,0);v.globalAlpha=1;v.setTransform(...T);}
  v.drawImage(deco,-GOX,-GOY,GW,GH);
 }
 function buildBase(){const L=0.5;BASE=mk(Math.ceil(GW*L),Math.ceil(GH*L));const l=mk(BASE.width,BASE.height);
@@ -431,7 +474,7 @@ function click(){
 }
 function pickup(i){const o=objs[i];
  if(hero.ap<1){toast('ZA MAŁO AP');return;}
- hero.ap-=1;o.gone=true;for(const c of o.cells)cells[c].occ=-1;
+ hero.ap-=1;dropShadowChunks(o);o.gone=true;for(const c of o.cells)cells[c].occ=-1;
  inv.push(o.name);if(o.name==='backpack')hero.med+=2;gainXp(20);log(`Znaleziono: ${LOOTTXT[o.name]} (−1 AP)`);toast('+ '+LOOTTXT[o.name].toUpperCase());hoverObj=-1;setTip();hud();
  if(inv.length===LOOT_TOTAL)setTimeout(()=>{toast('TEREN PRZESZUKANY');log('Cały łup zebrany. Demo zaliczone!');},900);
 }
@@ -525,6 +568,8 @@ function draw(){
  ctx.setTransform(DPR*cam.z,0,0,DPR*cam.z,DPR*(W/2-cam.x*cam.z),DPR*(H/2-cam.y*cam.z));
  ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
  drawGround();
+ // live shadow: only the Ranger (props and loot are baked into the ground chunks)
+ {const U=sunVec();ctx.save();ctx.globalAlpha=SUN.alpha;heroShadow(U);ctx.restore();}
  // grid
  if(showGrid){ctx.strokeStyle='rgba(225,215,195,.2)';ctx.lineWidth=1/cam.z;ctx.beginPath();for(let i=0;i<cells.length;i++){if(!passable(i))continue;const c=cells[i];HCORN.forEach(([dx,dy],k)=>{const[p,q]=worldScreen(c.x+dx*.97,c.y+dy*.97);k?ctx.lineTo(p,q):ctx.moveTo(p,q);});ctx.closePath();}ctx.stroke();}
  // AP range: every hex reachable this turn – green outline like the concept (soft glow band + dashed line)
@@ -585,7 +630,7 @@ function draw(){
  ctx.restore();
  // screen-space: haze, ash, vignette
  ctx.setTransform(DPR,0,0,DPR,0,0);
- const hz=ctx.createLinearGradient(0,0,0,H);hz.addColorStop(0,'rgba(120,105,90,.16)');hz.addColorStop(.5,'rgba(0,0,0,0)');hz.addColorStop(1,'rgba(40,30,25,.18)');ctx.fillStyle=hz;ctx.fillRect(0,0,W,H);
+ if(SUNG){ctx.fillStyle=SUNG;ctx.fillRect(0,0,W,H);}
  if(showAsh){ctx.fillStyle='rgba(215,205,190,.55)';ctx.beginPath();for(const p of ash){ctx.moveTo(p.x*W+p.s,p.y*H);ctx.arc(p.x*W,p.y*H,p.s,0,7);}ctx.fill();}
  const vg=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*.35,W/2,H/2,Math.max(W,H)*.75);vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba(8,6,5,.7)');ctx.fillStyle=vg;ctx.fillRect(0,0,W,H);
  // cover labels (pre-rendered bitmaps, fixed screen size)
@@ -593,23 +638,28 @@ function draw(){
   if(x<-100||y<-40||x>W+100||y>H+40)continue;
   if(Math.abs(x-tagXY[0])<L.w/2+105&&y>tagXY[1]-70&&y<tagXY[1]+L.h+6)continue;ctx.drawImage(L.c,Math.round(x-L.w/2),Math.round(y-L.h),L.w,L.h);}
 }
-function drawHero(){
+function heroFrame(){ // what the Ranger shows this frame: {img,sx,sy,sw,sh,x0,y0,w,h,s,t,flip,rotA}
  const c=rotC(hero.fx,hero.fy);const[s,t]=iso(c[0],c[1]);
  const wimg=IM['w_'+hero.wdir];
  const still=!hero.moving&&!hero.aim&&!hero.crouch&&!coverNear(hero.c);
  if((hero.moving&&!hero.crouch||still)&&wimg&&wimg.naturalWidth){ // 8-direction walk cycle, 8 frames per strip; standing = passing frame
   const fw=wimg.naturalWidth/8, fh=wimg.naturalHeight, fr=hero.moving?Math.floor(hero.dist/0.21)%8:STAND_FRAME, k=112/fh;
-  ctx.fillStyle='rgba(10,8,6,.45)';ctx.beginPath();ctx.ellipse(s,t+2,TW*.26,TH*.2,0,0,7);ctx.fill();
-  ctx.drawImage(wimg,fr*fw,0,fw,fh,s-fw*k/2,t+6-fh*k,fw*k,fh*k);return;}
+  return{img:wimg,sx:fr*fw,sy:0,sw:fw,sh:fh,x0:s-fw*k/2,y0:t+6-fh*k,w:fw*k,h:fh*k,s,t,flip:1,rotA:0};}
  const pose=hero.moving?(hero.crouch?'crouch':'walk'):(hero.aim?'aim':(hero.crouch?'crouch':(coverNear(hero.c)?'ready':'idle')));
- const img=IM['r_'+pose]; if(!img||!img.naturalWidth)return;
+ const img=IM['r_'+pose]; if(!img||!img.naturalWidth)return null;
  const scale=0.40; const w=img.naturalWidth*scale,h=img.naturalHeight*scale;
  const bob=hero.moving?Math.abs(Math.sin(hero.bob))*3:Math.sin(T*1.6)*0.6;
- // shadow
- ctx.fillStyle='rgba(10,8,6,.45)';ctx.beginPath();ctx.ellipse(s,t+2,TW*.26,TH*.2,0,0,7);ctx.fill();
- ctx.save();ctx.translate(s,t+6);ctx.scale(hero.face,1);
- if(hero.moving){ctx.rotate(Math.sin(hero.bob)*0.03);}
- ctx.drawImage(img,-w/2,-h-bob,w,h);ctx.restore();
+ return{img,sx:0,sy:0,sw:img.naturalWidth,sh:img.naturalHeight,x0:s-w/2,y0:t+6-h-bob,w,h,s,t,flip:hero.face,rotA:hero.moving?Math.sin(hero.bob)*0.03:0};}
+function heroShadow(U){const f=heroFrame();if(!f)return;
+ if(f.flip<0){ // mirrored pose: mirror the silhouette around the Ranger's axis
+  ctx.save();ctx.translate(f.s,0);ctx.scale(-1,1);castShadow(ctx,f.img,f.sx,f.sy,f.sw,f.sh,f.x0-f.s,f.y0,f.w,f.h,0,f.t+4,[-U[0],U[1]]);ctx.restore();}
+ else castShadow(ctx,f.img,f.sx,f.sy,f.sw,f.sh,f.x0,f.y0,f.w,f.h,f.s,f.t+4,U);}
+function drawHero(){
+ const f=heroFrame();if(!f)return;
+ ctx.fillStyle='rgba(10,8,6,.32)';ctx.beginPath();ctx.ellipse(f.s,f.t+2,TW*.2,TH*.15,0,0,7);ctx.fill(); // contact shadow
+ if(f.flip===1&&!f.rotA){ctx.drawImage(f.img,f.sx,f.sy,f.sw,f.sh,f.x0,f.y0,f.w,f.h);return;}
+ ctx.save();ctx.translate(f.s,f.t+6);ctx.scale(f.flip,1);ctx.rotate(f.rotA);
+ ctx.drawImage(f.img,f.sx,f.sy,f.sw,f.sh,f.x0-f.s,f.y0-f.t-6,f.w,f.h);ctx.restore();
 }
 function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;try{step(dt);draw();placeUI();}catch(e){console.error(e);}requestAnimationFrame(loop);}
 
