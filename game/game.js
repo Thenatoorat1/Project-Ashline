@@ -1,6 +1,6 @@
 {
 'use strict';
-const VERSION='0.3.1';
+const VERSION='0.3.2';
 const N=34, TW=96, TH=48;
 // ---------- hex grid ----------
 // Flat-top hexes laid on the ground plane, aligned to the screen in the default view
@@ -140,16 +140,17 @@ for(let t=0;t<260;t++){
  place(kind,x,y,Math.floor(rnd()*4),false);
 }
 const START=cellAtWorld(12.5,18.5);
-const hero={wdir:'SE',dist:0,c:START,fx:cells[START].x,fy:cells[START].y,path:[],face:1,pose:'idle',crouch:false,aim:false,hp:100,ap:12,apMax:12,bob:0,moving:false};
+const hero={wdir:'SE',dist:0,poly:[],pi:0,c:START,fx:cells[START].x,fy:cells[START].y,path:[],face:1,pose:'idle',crouch:false,aim:false,hp:100,ap:12,apMax:12,bob:0,moving:false};
 let turn=1, inv=[], showGrid=false, pendingLoot=-1;
 if(cells[START].occ>=0)console.warn('start blocked');
 
 // ---------- assets ----------
 const IM={}; let toLoad=0, loaded=0;
-function load(key,src){toLoad++;const i=new Image();i.onload=()=>{loaded++;};i.onerror=()=>{loaded++;console.warn('img fail',src)};i.src=src;IM[key]=i;}
+function load(key,src){toLoad++;const i=new Image();i.onload=()=>{loaded++;};i.onerror=()=>{loaded++;console.warn('img fail',src)};i.src=src+'?v='+VERSION;IM[key]=i;}
 const usedProps=[...new Set(objs.map(o=>o.name))];
 for(const n of usedProps){ if(n.startsWith('bush')) load(n+'_NW',`assets/props/${n}_NW.webp`); else for(const d of DIRS) load(n+'_'+d,`assets/props/${n}_${d}.webp`);}
 for(const n of ['idle','walk','aim','crouch','ready']) load('r_'+n,`assets/ranger_${n}.webp`);
+const STAND_FRAME=2;
 const WDIRS=['E','SE','S','SW','W','NW','N','NE']; // screen directions, clockwise from screen-right
 for(const d of WDIRS) load('w_'+d,`assets/ranger/walk_${d}.webp`);
 for(const n of ['dirt','asphalt','gravel','grass','ash']) load('t_'+n,`assets/tex_${n}.webp`);
@@ -180,7 +181,9 @@ let masks=[], deco=null, PAT={};
 const mk=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;};
 seed=77; const specks=[];for(let i=0;i<1400;i++)specks.push([rnd()*N,rnd()*N,rnd(),1+rnd()*2.2,0.7+rnd()*1.2,rnd()]);
 function buildGround(){
- for(const n of TEXN){const p=ctx.createPattern(IM['t_'+n],'repeat');p.setTransform&&p.setTransform(new DOMMatrix().scale(0.6,0.32));PAT[n]=p;}
+ // textures are pre-shrunk with nearest-neighbour sampling: this keeps the rough, grainy look of v0.1.0 on every GPU/browser
+ for(const n of TEXN){const im=IM['t_'+n],w=Math.round(im.naturalWidth*0.6),h=Math.round(im.naturalHeight*0.32);
+  const c=mk(w,h),x=c.getContext('2d');x.imageSmoothingEnabled=false;x.drawImage(im,0,0,w,h);PAT[n]=ctx.createPattern(c,'repeat');}
  const mw=Math.ceil(GW*MS),mh=Math.ceil(GH*MS);
  masks=LAYERS.map(t=>{
   const M=mk(mw,mh),m=M.getContext('2d');m.setTransform(MS,0,0,MS,0,0);
@@ -211,7 +214,7 @@ const chunks=new Map(); let BASE=null;
 const CL=mk(CH,CH), cl=CL.getContext('2d');
 function composeGround(v,l,LCv,L,x0,y0,vw,vh){ // draws terrain of world rect into context v (transform world→px with scale L)
  const T=[L,0,0,L,-x0*L,-y0*L];
- v.setTransform(...T); v.imageSmoothingEnabled=true; v.imageSmoothingQuality='high';
+ v.setTransform(...T); v.imageSmoothingEnabled=true; v.imageSmoothingQuality='low'; l.imageSmoothingQuality='low'; // default quality = v0.1.0's grainy minified texture
  v.fillStyle=PAT.dirt; v.fillRect(x0,y0,vw,vh);
  LAYERS.forEach((t,i)=>{
   l.globalCompositeOperation='source-over'; l.setTransform(1,0,0,1,0,0); l.clearRect(0,0,LCv.width,LCv.height);
@@ -231,7 +234,8 @@ function renderChunk(L,ix,iy){const S=CH/L, x0=-GOX+ix*S, y0=-GOY+iy*S;
  const c=mk(CH,CH),v=c.getContext('2d');v.fillStyle='#100d0b';v.fillRect(0,0,CH,CH);
  composeGround(v,cl,CL,L,x0,y0,S,S);return c;}
 function drawGround(){
- const want=DPR*cam.z, L=want<=1.15?1:(want<=2.3?2:4), S=CH/L;
+ // terrain is composed at 1 px per world unit, exactly like v0.1.0: the minified texture keeps its rough, grainy look
+ const L=1, S=CH/L;
  const x0=cam.x-W/2/cam.z, y0=cam.y-H/2/cam.z, x1=x0+W/cam.z, y1=y0+H/cam.z;
  const ix0=Math.max(0,Math.floor((x0+GOX)/S)), iy0=Math.max(0,Math.floor((y0+GOY)/S));
  const ix1=Math.min(Math.ceil(GW/S)-1,Math.floor((x1+GOX)/S)), iy1=Math.min(Math.ceil(GH/S)-1,Math.floor((y1+GOY)/S));
@@ -252,6 +256,9 @@ function passable(i){if(i<0)return false;const o=cells[i].occ;return o<0||!!objs
 function findPath(s,t){
  if(!passable(t)||s===t)return null;
  const g=new Map([[s,0]]),f=new Map([[s,hexDist(s,t)]]),from=new Map(),closed=new Set();const open=[s];
+ // tie-breaker: among equally short hex paths prefer the one hugging the straight line start→target
+ const S0=cells[s],T0=cells[t],lx=T0.x-S0.x,ly=T0.y-S0.y,ll=Math.hypot(lx,ly)||1;
+ const off=n=>Math.abs((cells[n].x-S0.x)*ly-(cells[n].y-S0.y)*lx)/ll*0.01;
  while(open.length){
   let bi=0;for(let i=1;i<open.length;i++) if(f.get(open[i])<f.get(open[bi]))bi=i;
   const c=open.splice(bi,1)[0];
@@ -259,7 +266,7 @@ function findPath(s,t){
   closed.add(c);
   for(const n of nbrs(c)){ if(!passable(n)||closed.has(n))continue;
    const ng=g.get(c)+1;
-   if(!g.has(n)||ng<g.get(n)){g.set(n,ng);f.set(n,ng+hexDist(n,t));from.set(n,c);if(!open.includes(n))open.push(n);}
+   if(!g.has(n)||ng<g.get(n)){g.set(n,ng);f.set(n,ng+hexDist(n,t)+off(n));from.set(n,c);if(!open.includes(n))open.push(n);}
   }
  }
  return null;
@@ -340,7 +347,7 @@ function click(){
  if(hover===null||!hoverPath||!hoverPath.length){if(hover!==null&&!passable(hover))log('Tam nie przejdziesz.');return;}
  const cost=pathCost(hoverPath);
  if(cost>hero.ap){toast('ZA MAŁO AP');log(`Ruch kosztuje ${cost} AP, masz ${hero.ap}. Zakończ turę.`);pendingLoot=-1;return;}
- hero.ap-=cost;hero.path=hoverPath.slice();hero.moving=true;hero.aim=false;hoverPath=null;preview=0;hud();
+ hero.ap-=cost;hero.path=hoverPath.slice();startWalk();hero.moving=true;hero.aim=false;hoverPath=null;preview=0;hud();
 }
 function pickup(i){const o=objs[i];
  if(hero.ap<1){toast('ZA MAŁO AP');return;}
@@ -373,22 +380,33 @@ const ash=[];for(let i=0;i<120;i++)ash.push({x:Math.random(),y:Math.random(),s:.
 
 // ---------- frame ----------
 let last=performance.now(), T=0;
+// smooth the hex-centre path (Chaikin, 2 passes) so the walk doesn't zig-zag between hex centres
+function startWalk(){let p=[[hero.fx,hero.fy],...hero.path.map(i=>[cells[i].x,cells[i].y])];
+ for(let k=0;k<2&&p.length>2;k++){const q=[p[0]];for(let i=0;i<p.length-1;i++){const[a,b]=p[i],[c,d]=p[i+1];if(i>0)q.push([a*.75+c*.25,b*.75+d*.25]);if(i<p.length-2)q.push([a*.25+c*.75,b*.25+d*.75]);}q.push(p[p.length-1]);p=q;}
+ hero.poly=p.slice(1);hero.pi=0;}
+function aheadPoint(L){let x=hero.fx,y=hero.fy;for(let i=hero.pi;i<hero.poly.length;i++){const[px,py]=hero.poly[i];const d=Math.hypot(px-x,py-y);if(d>=L)return[x+(px-x)/d*L,y+(py-y)/d*L];L-=d;x=px;y=py;}return[x,y];}
 function step(dt){
  T+=dt;
  if(hero.moving){
-  const tc=hero.path[0], tx=cells[tc].x, ty=cells[tc].y; const dx=tx-hero.fx, dy=ty-hero.fy; const d=Math.hypot(dx,dy);
-  const sp=(hero.crouch?2.0:3.3)*dt;
-  // facing by screen direction
-  const a=worldScreen(hero.fx,hero.fy),b=worldScreen(tx,ty); const sdx=b[0]-a[0], sdy=b[1]-a[1]; if(Math.abs(sdx)>0.01)hero.face=sdx>0?1:-1;
-  if(Math.hypot(sdx,sdy)>0.5)hero.wdir=WDIRS[((Math.round(Math.atan2(sdy*2,sdx)/(Math.PI/4))%8)+8)%8]; // undo the 2:1 iso squash before picking one of 8 sectors
-  if(d<=sp){hero.fx=tx;hero.fy=ty;hero.c=tc;hero.path.shift();
-   const o=cells[tc].occ; if(o>=0&&objs[o].trap&&!objs[o].sprung){objs[o].sprung=true;hero.hp=Math.max(1,hero.hp-15);hero.path=[];toast('SIDŁA! −15 HP');log('Wdepnęłaś w sidła. −15 HP.');hud();}
-   if(!hero.path.length){hero.moving=false;
+  // follow the smoothed polyline; hex cells are tracked as we pass through them
+  const sp=(hero.crouch?2.0:3.3)*dt; let left=sp;
+  while(left>0&&hero.pi<hero.poly.length){const[tx,ty]=hero.poly[hero.pi];const dx=tx-hero.fx,dy=ty-hero.fy,d=Math.hypot(dx,dy);
+   if(d<=left){hero.fx=tx;hero.fy=ty;left-=d;hero.pi++;}else{hero.fx+=dx/d*left;hero.fy+=dy/d*left;left=0;}}
+  hero.dist+=sp-left;
+  // enter cells along the way (path order), traps stop the walk
+  while(hero.path.length){const nc=hero.path[0];if(Math.hypot(cells[nc].x-hero.fx,cells[nc].y-hero.fy)>0.55&&hero.pi<hero.poly.length)break;
+   hero.c=nc;hero.path.shift();
+   const o=cells[nc].occ; if(o>=0&&objs[o].trap&&!objs[o].sprung){objs[o].sprung=true;hero.hp=Math.max(1,hero.hp-15);hero.path=[];hero.poly=[[cells[nc].x,cells[nc].y]];hero.pi=0;toast('SIDŁA! −15 HP');log('Wdepnęłaś w sidła. −15 HP.');hud();}}
+  // facing: heading towards a point ~0.9 units ahead on the polyline, with hysteresis so the 8-way sprite doesn't flicker
+  const ah=aheadPoint(1.4); const a=worldScreen(hero.fx,hero.fy),bb=worldScreen(ah[0],ah[1]); const sdx=bb[0]-a[0], sdy=(bb[1]-a[1])*2;
+  if(Math.hypot(sdx,sdy)>2){ if(Math.abs(sdx)>0.01)hero.face=sdx>0?1:-1;
+   const ang=Math.atan2(sdy,sdx), cur=WDIRS.indexOf(hero.wdir)*Math.PI/4; let diff=Math.abs(((ang-cur)%(2*Math.PI)+3*Math.PI)%(2*Math.PI)-Math.PI);
+   if(diff>Math.PI/8+0.17)hero.wdir=WDIRS[((Math.round(ang/(Math.PI/4))%8)+8)%8];}
+  if(hero.pi>=hero.poly.length){hero.moving=false;hero.c=hero.path.length?hero.path[hero.path.length-1]:hero.c;hero.path=[];
+    hero.fx=cells[hero.c].x;hero.fy=cells[hero.c].y;
     if(pendingLoot>=0){const i=pendingLoot;pendingLoot=-1;const o=objs[i];if(nextTo(hero.c,o))pickup(i);}
-    hud();const c=coverNear(hero.c); if(c)log(`Osłona: ${c.pl}${hero.crouch?' (pełna)':' (połowiczna)'}.`);
-   }}
-  else{hero.fx+=dx/d*sp;hero.fy+=dy/d*sp;}
-  hero.bob+=dt*(hero.crouch?8:11); hero.dist=(hero.dist||0)+Math.min(d,sp);
+    hud();const c=coverNear(hero.c); if(c)log(`Osłona: ${c.pl}${hero.crouch?' (pełna)':' (połowiczna)'}.`);}
+  hero.bob+=dt*(hero.crouch?8:11);
   // camera follow softly
   const[sx,sy]=worldScreen(hero.fx,hero.fy);cam.x+=(sx-cam.x)*Math.min(1,dt*2.5);cam.y+=(sy-cam.y)*Math.min(1,dt*2.5);
  }
@@ -451,8 +469,9 @@ function draw(){
 function drawHero(){
  const c=rotC(hero.fx,hero.fy);const[s,t]=iso(c[0],c[1]);
  const wimg=IM['w_'+hero.wdir];
- if(hero.moving&&!hero.crouch&&wimg&&wimg.naturalWidth){ // 8-direction walk cycle, 8 frames per strip
-  const fw=wimg.naturalWidth/8, fh=wimg.naturalHeight, fr=Math.floor(hero.dist/0.21)%8, k=112/fh;
+ const still=!hero.moving&&!hero.aim&&!hero.crouch&&!coverNear(hero.c);
+ if((hero.moving&&!hero.crouch||still)&&wimg&&wimg.naturalWidth){ // 8-direction walk cycle, 8 frames per strip; standing = passing frame
+  const fw=wimg.naturalWidth/8, fh=wimg.naturalHeight, fr=hero.moving?Math.floor(hero.dist/0.21)%8:STAND_FRAME, k=112/fh;
   ctx.fillStyle='rgba(10,8,6,.45)';ctx.beginPath();ctx.ellipse(s,t+2,TW*.26,TH*.2,0,0,7);ctx.fill();
   ctx.drawImage(wimg,fr*fw,0,fw,fh,s-fw*k/2,t+6-fh*k,fw*k,fh*k);return;}
  const pose=hero.moving?(hero.crouch?'crouch':'walk'):(hero.aim?'aim':(hero.crouch?'crouch':(coverNear(hero.c)?'ready':'idle')));
