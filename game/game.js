@@ -1,6 +1,6 @@
 {
 'use strict';
-const VERSION='0.6.1';
+const VERSION='0.6.2';
 const N=34, TW=96, TH=48;
 // ---------- hex grid ----------
 // Flat-top hexes laid on the ground plane, aligned to the screen in the default view
@@ -155,6 +155,7 @@ for(const n of ['idle','walk','aim','crouch','ready']) load('r_'+n,`assets/range
 const STAND_FRAME=2;
 const WDIRS=['E','SE','S','SW','W','NW','N','NE']; // screen directions, clockwise from screen-right
 for(const d of WDIRS) load('w_'+d,`assets/ranger/walk_${d}.webp`);
+for(const d of WDIRS) load('c_'+d,`assets/ranger/crouch_${d}.webp`);
 for(const n of ['dirt','asphalt','gravel','grass','ash']) load('t_'+n,`assets/tex_${n}.jpg`); // seamless tiles generated from the battle-screen concept
 for(let i=0;i<4;i++) load('pd_'+i,`assets/puddle_${i}.png`);
 
@@ -652,6 +653,10 @@ function draw(){
 }
 function heroFrame(){ // what the Ranger shows this frame: {img,sx,sy,sw,sh,x0,y0,w,h,s,t,flip,rotA}
  const c=rotC(hero.fx,hero.fy);const[s,t]=iso(c[0],c[1]);
+ const cimg=IM['c_'+hero.wdir];
+ if(hero.crouch&&cimg&&cimg.naturalWidth){ // crouch walk, 8 directions × 8 frames; crouched and still = first frame of the strip
+  const fw=cimg.naturalWidth/8, fh=cimg.naturalHeight, fr=hero.moving?Math.floor(hero.dist/0.17)%8:0, k=78/fh;
+  return{img:cimg,sx:fr*fw,sy:0,sw:fw,sh:fh,x0:s-fw*k/2,y0:t+6-fh*k,w:fw*k,h:fh*k,s,t,flip:1,rotA:0};}
  const wimg=IM['w_'+hero.wdir];
  const still=!hero.moving&&!hero.aim&&!hero.crouch&&!coverNear(hero.c);
  if((hero.moving&&!hero.crouch||still)&&wimg&&wimg.naturalWidth){ // 8-direction walk cycle, 8 frames per strip; standing = passing frame
