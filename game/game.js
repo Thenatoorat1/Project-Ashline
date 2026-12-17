@@ -1,6 +1,6 @@
 {
 'use strict';
-const VERSION='0.3.0';
+const VERSION='0.3.1';
 const N=34, TW=96, TH=48;
 // ---------- hex grid ----------
 // Flat-top hexes laid on the ground plane, aligned to the screen in the default view
@@ -140,7 +140,7 @@ for(let t=0;t<260;t++){
  place(kind,x,y,Math.floor(rnd()*4),false);
 }
 const START=cellAtWorld(12.5,18.5);
-const hero={c:START,fx:cells[START].x,fy:cells[START].y,path:[],face:1,pose:'idle',crouch:false,aim:false,hp:100,ap:12,apMax:12,bob:0,moving:false};
+const hero={wdir:'SE',dist:0,c:START,fx:cells[START].x,fy:cells[START].y,path:[],face:1,pose:'idle',crouch:false,aim:false,hp:100,ap:12,apMax:12,bob:0,moving:false};
 let turn=1, inv=[], showGrid=false, pendingLoot=-1;
 if(cells[START].occ>=0)console.warn('start blocked');
 
@@ -150,6 +150,8 @@ function load(key,src){toLoad++;const i=new Image();i.onload=()=>{loaded++;};i.o
 const usedProps=[...new Set(objs.map(o=>o.name))];
 for(const n of usedProps){ if(n.startsWith('bush')) load(n+'_NW',`assets/props/${n}_NW.webp`); else for(const d of DIRS) load(n+'_'+d,`assets/props/${n}_${d}.webp`);}
 for(const n of ['idle','walk','aim','crouch','ready']) load('r_'+n,`assets/ranger_${n}.webp`);
+const WDIRS=['E','SE','S','SW','W','NW','N','NE']; // screen directions, clockwise from screen-right
+for(const d of WDIRS) load('w_'+d,`assets/ranger/walk_${d}.webp`);
 for(const n of ['dirt','asphalt','gravel','grass','ash']) load('t_'+n,`assets/tex_${n}.webp`);
 
 // ---------- camera / rotation ----------
@@ -176,11 +178,9 @@ const GOX=N*TW/2+TW*5, GOY=TH*5, GW=N*TW+TW*10, GH=N*TH+TH*10, MS=0.5;
 const TEXN=['dirt','asphalt','gravel','grass','ash'], LAYERS=[3,2,4,1];
 let masks=[], deco=null, PAT={};
 const mk=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;};
-const VC=mk(1,1), vctx=VC.getContext('2d'), LC=mk(1,1), lctx=LC.getContext('2d');
-let vkey='';
 seed=77; const specks=[];for(let i=0;i<1400;i++)specks.push([rnd()*N,rnd()*N,rnd(),1+rnd()*2.2,0.7+rnd()*1.2,rnd()]);
 function buildGround(){
- for(const n of TEXN){const p=ctx.createPattern(IM['t_'+n],'repeat');p.setTransform&&p.setTransform(new DOMMatrix().scale(0.3,0.16));PAT[n]=p;}
+ for(const n of TEXN){const p=ctx.createPattern(IM['t_'+n],'repeat');p.setTransform&&p.setTransform(new DOMMatrix().scale(0.6,0.32));PAT[n]=p;}
  const mw=Math.ceil(GW*MS),mh=Math.ceil(GH*MS);
  masks=LAYERS.map(t=>{
   const M=mk(mw,mh),m=M.getContext('2d');m.setTransform(MS,0,0,MS,0,0);
@@ -201,30 +201,50 @@ function buildGround(){
  const poly=(c,m)=>{const pts=[[-m,-m],[N+m,-m],[N+m,N+m],[-m,N+m]].map(([x,y])=>{const[s,t]=worldScreen(x,y);return[GOX+s,GOY+t]});c.moveTo(...pts[0]);for(let i=1;i<4;i++)c.lineTo(...pts[i]);c.closePath();};
  for(let k=0;k<10;k++){g.beginPath();g.rect(0,0,GW,GH);poly(g,0.2+k*0.35);g.fillStyle='rgba(16,13,11,.16)';g.fill('evenodd');}
  g.beginPath();g.rect(-GW,-GH,GW*3,GH*3);poly(g,3.8);g.fillStyle='#100d0b';g.fill('evenodd');
- vkey='';
+ chunks.clear(); buildBase();
 }
-function renderGround(){
- const key=[cam.x.toFixed(2),cam.y.toFixed(2),cam.z.toFixed(4),rot,W,H,DPR].join();
- if(key===vkey)return; vkey=key;
- if(VC.width!==cv.width||VC.height!==cv.height){VC.width=LC.width=cv.width;VC.height=LC.height=cv.height;}
- const z=DPR*cam.z, T=[z,0,0,z,DPR*(W/2-cam.x*cam.z),DPR*(H/2-cam.y*cam.z)];
- const x0=cam.x-W/2/cam.z-4, y0=cam.y-H/2/cam.z-4, vw=W/cam.z+8, vh=H/cam.z+8;
- const v=vctx; v.setTransform(1,0,0,1,0,0); v.fillStyle='#100d0b'; v.fillRect(0,0,VC.width,VC.height);
+// Ground is composed into world-space chunks (CH×CH px) at a resolution level matched to zoom×DPR,
+// kept in a small LRU cache. Panning/following only blits cached chunks; new chunks are rendered a few per frame.
+// A low-res full-map composite (BASE) fills any chunk that is not ready yet.
+const CH=512, CHUNK_MAX=56, CHUNK_BUDGET=3;
+const chunks=new Map(); let BASE=null;
+const CL=mk(CH,CH), cl=CL.getContext('2d');
+function composeGround(v,l,LCv,L,x0,y0,vw,vh){ // draws terrain of world rect into context v (transform world→px with scale L)
+ const T=[L,0,0,L,-x0*L,-y0*L];
  v.setTransform(...T); v.imageSmoothingEnabled=true; v.imageSmoothingQuality='high';
  v.fillStyle=PAT.dirt; v.fillRect(x0,y0,vw,vh);
  LAYERS.forEach((t,i)=>{
-  const l=lctx; l.globalCompositeOperation='source-over'; l.setTransform(1,0,0,1,0,0); l.clearRect(0,0,LC.width,LC.height);
+  l.globalCompositeOperation='source-over'; l.setTransform(1,0,0,1,0,0); l.clearRect(0,0,LCv.width,LCv.height);
   l.setTransform(...T); l.fillStyle=PAT[TEXN[t]]; l.fillRect(x0,y0,vw,vh);
   l.globalCompositeOperation='destination-in'; l.imageSmoothingEnabled=true; l.drawImage(masks[i],-GOX,-GOY,GW,GH);
-  v.setTransform(1,0,0,1,0,0); v.drawImage(LC,0,0); v.setTransform(...T);
+  v.setTransform(1,0,0,1,0,0); v.drawImage(LCv,0,0); v.setTransform(...T);
  });
- // road markings (dashes along the main road centre)
  v.save();v.strokeStyle='rgba(200,180,120,.35)';v.lineWidth=3;v.setLineDash([22,26]);v.beginPath();
  {const A=worldScreen(0,16),B=worldScreen(N,16);v.moveTo(A[0],A[1]);v.lineTo(B[0],B[1]);}v.stroke();v.restore();
- // fine debris – vector, so it stays crisp
- for(const[x,y,c,rw,rh,a]of specks){const[s,t]=worldScreen(x,y);if(s<x0||s>x0+vw||t<y0||t>y0+vh)continue;
+ for(const[x,y,c,rw,rh,a]of specks){const[s,t]=worldScreen(x,y);if(s<x0-4||s>x0+vw+4||t<y0-4||t>y0+vh+4)continue;
   v.fillStyle=c<.5?`rgba(30,26,22,${.3+a*.4})`:`rgba(190,178,160,${.15+a*.25})`;v.beginPath();v.ellipse(s,t,rw,rh,0,0,7);v.fill();}
  v.drawImage(deco,-GOX,-GOY,GW,GH);
+}
+function buildBase(){const L=0.5;BASE=mk(Math.ceil(GW*L),Math.ceil(GH*L));const l=mk(BASE.width,BASE.height);
+ composeGround(BASE.getContext('2d'),l.getContext('2d'),l,L,-GOX,-GOY,GW,GH);}
+function renderChunk(L,ix,iy){const S=CH/L, x0=-GOX+ix*S, y0=-GOY+iy*S;
+ const c=mk(CH,CH),v=c.getContext('2d');v.fillStyle='#100d0b';v.fillRect(0,0,CH,CH);
+ composeGround(v,cl,CL,L,x0,y0,S,S);return c;}
+function drawGround(){
+ const want=DPR*cam.z, L=want<=1.15?1:(want<=2.3?2:4), S=CH/L;
+ const x0=cam.x-W/2/cam.z, y0=cam.y-H/2/cam.z, x1=x0+W/cam.z, y1=y0+H/cam.z;
+ const ix0=Math.max(0,Math.floor((x0+GOX)/S)), iy0=Math.max(0,Math.floor((y0+GOY)/S));
+ const ix1=Math.min(Math.ceil(GW/S)-1,Math.floor((x1+GOX)/S)), iy1=Math.min(Math.ceil(GH/S)-1,Math.floor((y1+GOY)/S));
+ let budget=CHUNK_BUDGET, missing=false; const todo=[];
+ for(let iy=iy0;iy<=iy1;iy++)for(let ix=ix0;ix<=ix1;ix++){const k=L+','+ix+','+iy;let c=chunks.get(k);
+  if(c){chunks.delete(k);chunks.set(k,c);}else if(budget>0){budget--;c=renderChunk(L,ix,iy);chunks.set(k,c);}else missing=true;
+  todo.push([c,ix,iy]);}
+ while(chunks.size>CHUNK_MAX)chunks.delete(chunks.keys().next().value);
+ if(missing||todo.some(t=>!t[0]))ctx.drawImage(BASE,-GOX,-GOY,GW,GH);
+ const ov=1/(DPR*cam.z); // 1 device px overlap hides seams
+ ctx.imageSmoothingQuality='low'; // chunks are drawn near 1:1 – bilinear is enough and far cheaper
+ for(const[c,ix,iy]of todo)if(c)ctx.drawImage(c,-GOX+ix*S,-GOY+iy*S,S+ov,S+ov);
+ ctx.imageSmoothingQuality='high';
 }
 
 // ---------- pathfinding (hex A*) ----------
@@ -248,7 +268,8 @@ const stepMul=()=>hero.crouch?1.5:1;
 function pathCost(p){return Math.ceil(p.length*stepMul());}
 // all hexes reachable with the AP left (BFS on the hex graph)
 let reach=new Map();
-function calcReach(){reach=new Map([[hero.c,0]]);const q=[hero.c];const maxS=Math.floor(hero.ap/stepMul()+1e-9);
+let reachKey='';
+function calcReach(){const k=hero.c+','+hero.ap+','+hero.crouch+','+inv.length;if(k===reachKey)return;reachKey=k;reach=new Map([[hero.c,0]]);const q=[hero.c];const maxS=Math.floor(hero.ap/stepMul()+1e-9);
  while(q.length){const c=q.shift(),d=reach.get(c);if(d>=maxS)continue;for(const n of nbrs(c)){if(reach.has(n)||!passable(n))continue;reach.set(n,d+1);q.push(n);}}}
 
 // ---------- HUD ----------
@@ -358,7 +379,8 @@ function step(dt){
   const tc=hero.path[0], tx=cells[tc].x, ty=cells[tc].y; const dx=tx-hero.fx, dy=ty-hero.fy; const d=Math.hypot(dx,dy);
   const sp=(hero.crouch?2.0:3.3)*dt;
   // facing by screen direction
-  const a=rotC(hero.fx,hero.fy),b=rotC(tx,ty); const sdx=(b[0]-b[1])-(a[0]-a[1]); if(Math.abs(sdx)>0.01)hero.face=sdx>0?1:-1;
+  const a=worldScreen(hero.fx,hero.fy),b=worldScreen(tx,ty); const sdx=b[0]-a[0], sdy=b[1]-a[1]; if(Math.abs(sdx)>0.01)hero.face=sdx>0?1:-1;
+  if(Math.hypot(sdx,sdy)>0.5)hero.wdir=WDIRS[((Math.round(Math.atan2(sdy*2,sdx)/(Math.PI/4))%8)+8)%8]; // undo the 2:1 iso squash before picking one of 8 sectors
   if(d<=sp){hero.fx=tx;hero.fy=ty;hero.c=tc;hero.path.shift();
    const o=cells[tc].occ; if(o>=0&&objs[o].trap&&!objs[o].sprung){objs[o].sprung=true;hero.hp=Math.max(1,hero.hp-15);hero.path=[];toast('SIDŁA! −15 HP');log('Wdepnęłaś w sidła. −15 HP.');hud();}
    if(!hero.path.length){hero.moving=false;
@@ -366,7 +388,7 @@ function step(dt){
     hud();const c=coverNear(hero.c); if(c)log(`Osłona: ${c.pl}${hero.crouch?' (pełna)':' (połowiczna)'}.`);
    }}
   else{hero.fx+=dx/d*sp;hero.fy+=dy/d*sp;}
-  hero.bob+=dt*(hero.crouch?8:11);
+  hero.bob+=dt*(hero.crouch?8:11); hero.dist=(hero.dist||0)+Math.min(d,sp);
   // camera follow softly
   const[sx,sy]=worldScreen(hero.fx,hero.fy);cam.x+=(sx-cam.x)*Math.min(1,dt*2.5);cam.y+=(sy-cam.y)*Math.min(1,dt*2.5);
  }
@@ -379,11 +401,9 @@ function draw(){
  ctx.setTransform(DPR,0,0,DPR,0,0);ctx.fillStyle='#100d0b';ctx.fillRect(0,0,W,H);
  ctx.setTransform(DPR*cam.z,0,0,DPR*cam.z,DPR*(W/2-cam.x*cam.z),DPR*(H/2-cam.y*cam.z));
  ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
- renderGround();
- ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(VC,0,0);
- ctx.setTransform(DPR*cam.z,0,0,DPR*cam.z,DPR*(W/2-cam.x*cam.z),DPR*(H/2-cam.y*cam.z));
+ drawGround();
  // grid
- if(showGrid){ctx.strokeStyle='rgba(225,215,195,.2)';ctx.lineWidth=1/cam.z;for(let i=0;i<cells.length;i++){if(!passable(i))continue;cellPath(ctx,i,.97);ctx.stroke();}}
+ if(showGrid){ctx.strokeStyle='rgba(225,215,195,.2)';ctx.lineWidth=1/cam.z;ctx.beginPath();for(let i=0;i<cells.length;i++){if(!passable(i))continue;const c=cells[i];HCORN.forEach(([dx,dy],k)=>{const[p,q]=worldScreen(c.x+dx*.97,c.y+dy*.97);k?ctx.lineTo(p,q):ctx.moveTo(p,q);});ctx.closePath();}ctx.stroke();}
  // AP range: every hex reachable this turn
  if(!hero.moving&&reach.size>1){
   ctx.beginPath();
@@ -430,6 +450,11 @@ function draw(){
 }
 function drawHero(){
  const c=rotC(hero.fx,hero.fy);const[s,t]=iso(c[0],c[1]);
+ const wimg=IM['w_'+hero.wdir];
+ if(hero.moving&&!hero.crouch&&wimg&&wimg.naturalWidth){ // 8-direction walk cycle, 8 frames per strip
+  const fw=wimg.naturalWidth/8, fh=wimg.naturalHeight, fr=Math.floor(hero.dist/0.21)%8, k=112/fh;
+  ctx.fillStyle='rgba(10,8,6,.45)';ctx.beginPath();ctx.ellipse(s,t+2,TW*.26,TH*.2,0,0,7);ctx.fill();
+  ctx.drawImage(wimg,fr*fw,0,fw,fh,s-fw*k/2,t+6-fh*k,fw*k,fh*k);return;}
  const pose=hero.moving?(hero.crouch?'crouch':'walk'):(hero.aim?'aim':(hero.crouch?'crouch':(coverNear(hero.c)?'ready':'idle')));
  const img=IM['r_'+pose]; if(!img||!img.naturalWidth)return;
  const scale=0.40; const w=img.naturalWidth*scale,h=img.naturalHeight*scale;
