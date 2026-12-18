@@ -15,6 +15,10 @@ Grywalne demo mapy (posterunek B-14) działa w przeglądarce: [game/index.html](
 - osłony, przykucnięcie i celowanie,
 - łup do zebrania i ekwipunek.
 
+### Rynek w Nowym Sączu (prototyp)
+
+`game/index.html?map=rynek` – mapa 64×64 kafli (3 m/kafel) zbudowana z danych OpenStreetMap: ulice, obrysy budynków, ratusz i płyta Rynku, strefy (Rynek, starówka, ulice, zieleń, obrzeża). Kamienice i ratusz to na razie proceduralne, zniszczone bryły (`game/bld.js`), docelowo sprite'y AI na podstawie zdjęć. Konwerter: `python3 tools/osm_to_map.py data/osm/rynek_nowy_sacz.geojson game/maps/rynek.json`. Dane © współtwórcy OpenStreetMap (ODbL), patrz [NOTICE-OSM.md](NOTICE-OSM.md).
+
 ## Struktura
 
 | Katalog | Zawartość |
