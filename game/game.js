@@ -1,7 +1,10 @@
 {
 'use strict';
-const VERSION='0.6.2';
-const N=34, TW=96, TH=48;
+const VERSION='0.6.3';
+const MAPNAME=new URLSearchParams(location.search).get('map');
+// map=rynek: Rynek w Nowym Sączu zbudowany z danych OpenStreetMap (tools/osm_to_map.py -> maps/rynek.json)
+const RM=MAPNAME==='rynek'?(()=>{const x=new XMLHttpRequest();x.open('GET','maps/rynek.json?v='+VERSION,false);x.send();return JSON.parse(x.responseText);})():null;
+const N=RM?RM.N:34, TW=96, TH=48;
 // ---------- hex grid ----------
 // Flat-top hexes laid on the ground plane, aligned to the screen in the default view
 // (world rotated 45° → u,v axes). One hex has the same area as one old square tile.
@@ -81,7 +84,8 @@ let seed=1337; const rnd=()=>((seed=(seed*16807)%2147483647)/2147483647);
 function vnoise(x,y,s){const h=(i,j)=>{let n=i*374761393+j*668265263;n=(n^(n>>13))*1274126177;return ((n^(n>>16))>>>0)/4294967295};
  const fx=x/s,fy=y/s,ix=Math.floor(fx),iy=Math.floor(fy),tx=fx-ix,ty=fy-iy,sm=t=>t*t*(3-2*t);
  const a=h(ix,iy),b=h(ix+1,iy),c=h(ix,iy+1),d=h(ix+1,iy+1);return a+(b-a)*sm(tx)+(c-a)*sm(ty)+(a-b-c+d)*sm(tx)*sm(ty)}
-for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+if(RM){for(let y=0;y<N;y++)for(let x=0;x<N;x++){let g=+RM.ground[y][x];const n=vnoise(x,y,3);if(g===0&&n>.62)g=4;else if(g===2&&n<.22)g=0;ground[y][x]=g;}}
+else for(let y=0;y<N;y++)for(let x=0;x<N;x++){
  const n=vnoise(x,y,5)*.7+vnoise(x+50,y,2)*.3;
  ground[y][x]= n>0.66?3:(n<0.3?2:0);
  if(Math.hypot(x-14,y-9)<5.5+vnoise(x,y,2)*2) ground[y][x]=4;           // ash around the bunker
@@ -107,6 +111,14 @@ function place(name,x,y,dir=0,force=true){
  return true;
 }
 const occAt=i=>i>=0?cells[i].occ:-1;
+// --- Rynek: budynki z OSM jako moduły + rekwizyty z maps/rynek.json ---
+const BLDKEYS=[];
+if(RM){
+ RM.buildings.forEach((b,bi)=>{for(const[x,y,fp,tw]of b.mods){const nm=`bld_${b.kind}_f${fp}_l${b.lv}_p${bi%6}_v${(x*7+y*3)%2}${tw?'_t':''}`;
+  if(!P[nm]){P[nm]={fp,k:1,bk:1,block:1,pl:b.kind==='ratusz'?'Ratusz (Urząd Miasta)':b.kind==='kosciol'?'Kościół':'Kamienica',bld:{fp,lv:b.lv,pal:bi%6,v:(x*7+y*3)%2,kind:b.kind,tower:!!tw}};BLDKEYS.push(nm);}
+  place(nm,x,y,0,false);}});
+ for(const p of RM.props)place(p.n,p.x,p.y,p.d,false);
+} else {
 // --- outpost B-14 ---
 place('bunker',12,7,0);
 place('sandbags',10,12,0);place('sandbags',14,12,0);place('sandbags',17,8,1);
@@ -141,8 +153,29 @@ for(let t=0;t<260;t++){
  const kind= r<0.35?'tree':(r<0.7?'bush'+Math.floor(rnd()*3):'rocks');
  place(kind,x,y,Math.floor(rnd()*4),false);
 }
-const START=cellAtWorld(12.5,18.5);
+}
+const START=RM?cellAtWorld(RM.start[0]+.5,RM.start[1]+.5):cellAtWorld(12.5,18.5);
 const hero={med:0,xp:0,wdir:'SE',dist:0,poly:[],pi:0,c:START,fx:cells[START].x,fy:cells[START].y,path:[],face:1,pose:'idle',crouch:false,aim:false,hp:100,ap:12,apMax:12,bob:0,moving:false};
+// ---------- portal między mapami ----------
+// Demo B-14 <-> Rynek w Nowym Sączu. Wejście na heks portalu przenosi na drugą mapę (przeładowanie strony z ?map=).
+const PORTAL=(()=>{const tx=RM?RM.start[0]-4:21, ty=RM?RM.start[1]-4:21;let best=-1,bd=1e9;
+ for(let i=0;i<cells.length;i++){const c=cells[i];if(c.occ>=0||i===START||RM&&c.g===3)continue;const d=Math.hypot(c.x-tx,c.y-ty);if(d<bd){bd=d;best=i;}}
+ return best<0?null:{c:best,to:RM?null:'rynek',name:RM?'Portal: Posterunek B-14':'Portal: Rynek, Nowy Sącz'};})();
+let portalGo=false;
+function checkPortal(){if(!PORTAL||portalGo||hero.c!==PORTAL.c)return;portalGo=true;toast(PORTAL.name.replace('Portal: ','PRZENOSZENIE: '));log('Wchodzisz w portal…');
+ $('title')||0;document.body.style.transition='opacity .6s';document.body.style.opacity=0;
+ setTimeout(()=>{location.href=location.pathname+(PORTAL.to?'?map='+PORTAL.to:'');},650);}
+function drawPortal(){if(!PORTAL)return;const c=cells[PORTAL.c],[s,t]=worldScreen(c.x,c.y),k=.5+.5*Math.sin(T*2.4);
+ ctx.save();ctx.globalCompositeOperation='lighter';
+ // pierścień na ziemi
+ for(let r=0;r<3;r++){const R=TW*(.62-r*.12)*(1+.05*Math.sin(T*3+r));ctx.strokeStyle=`rgba(${r?90:150},${r?200:230},255,${.55-r*.12})`;ctx.lineWidth=(3-r*.7)/cam.z+1;ctx.beginPath();ctx.ellipse(s,t,R,R*.5,0,0,7);ctx.stroke();}
+ let g=ctx.createRadialGradient(s,t,0,s,t,TW*.7);g.addColorStop(0,`rgba(120,210,255,${.35+.2*k})`);g.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=g;ctx.beginPath();ctx.ellipse(s,t,TW*.7,TW*.35,0,0,7);ctx.fill();
+ // słup światła
+ g=ctx.createLinearGradient(0,t,0,t-170);g.addColorStop(0,`rgba(130,215,255,${.4+.2*k})`);g.addColorStop(1,'rgba(130,215,255,0)');ctx.fillStyle=g;
+ ctx.beginPath();ctx.moveTo(s-TW*.38,t);ctx.lineTo(s-TW*.22,t-170);ctx.lineTo(s+TW*.22,t-170);ctx.lineTo(s+TW*.38,t);ctx.closePath();ctx.fill();
+ // iskry
+ ctx.fillStyle='rgba(190,235,255,.9)';for(let i=0;i<9;i++){const ph=(T*.5+i/9)%1;ctx.fillRect(s+Math.sin(i*7.3+T)*TW*.28,t-ph*150,2,2+ph*2);}
+ ctx.restore();}
 let turn=1, inv=[], showGrid=false, showCov=true, showAsh=true, pendingLoot=-1, trapHit=false, sawCheckpoint=false;
 if(cells[START].occ>=0)console.warn('start blocked');
 
@@ -150,7 +183,7 @@ if(cells[START].occ>=0)console.warn('start blocked');
 const IM={}; let toLoad=0, loaded=0;
 function load(key,src){toLoad++;const i=new Image();i.onload=()=>{loaded++;};i.onerror=()=>{loaded++;console.warn('img fail',src)};i.src=src+'?v='+VERSION;IM[key]=i;}
 const usedProps=[...new Set(objs.map(o=>o.name))];
-for(const n of usedProps){ if(n.startsWith('bush')) load(n+'_NW',`assets/props/${n}_NW.webp`); else for(const d of DIRS) load(n+'_'+d,`assets/props/${n}_${d}.webp`);}
+for(const n of usedProps){ if(n.startsWith('bld_')){const b=P[n].bld;for(let vi=0;vi<4;vi++)IM[n+'_'+DIRS[vi]]=genBuilding(b.fp,b.lv,b.pal,b.v,b.kind,b.tower,vi,TW,TH);} else if(n.startsWith('bush')) load(n+'_NW',`assets/props/${n}_NW.webp`); else for(const d of DIRS) load(n+'_'+d,`assets/props/${n}_${d}.webp`);}
 for(const n of ['idle','walk','aim','crouch','ready']) load('r_'+n,`assets/ranger_${n}.webp`);
 const STAND_FRAME=2;
 const WDIRS=['E','SE','S','SW','W','NW','N','NE']; // screen directions, clockwise from screen-right
@@ -242,7 +275,7 @@ function propRect(o){
  const bush=o.name.startsWith('bush');const img=IM[o.name+'_'+(bush?'NW':DIRS[(o.dir+rot)%4])];
  if(!img||!img.complete||!img.naturalWidth)return null;
  const c=rotC(o.cx,o.cy);const[s,t]=iso(c[0],c[1]);
- const w=o.fp*TW*o.k,h=w*img.naturalHeight/img.naturalWidth,by=t+o.fp*TH/2*0.82;
+ const w=o.fp*TW*o.k,h=w*img.naturalHeight/img.naturalWidth,by=t+o.fp*TH/2*(o.bk||0.82);
  return{img,s,t,by,x0:s-w/2,y0:by-h,w,h};}
 function propShadow(g,o,U){const r=propRect(o);if(!r)return;
  castShadow(g,r.img,0,0,r.img.naturalWidth,r.img.naturalHeight,r.x0,r.y0,r.w,r.h,r.s,(r.t+r.by)/2,U);}
@@ -275,7 +308,7 @@ function composeGround(v,l,LCv,L,x0,y0,vw,vh){ // draws terrain of world rect in
   v.setTransform(1,0,0,1,0,0); v.drawImage(LCv,0,0); v.setTransform(...T);
  });
  v.save();v.strokeStyle='rgba(200,180,120,.35)';v.lineWidth=3;v.setLineDash([22,26]);v.beginPath();
- {const A=worldScreen(0,16),B=worldScreen(N,16);v.moveTo(A[0],A[1]);v.lineTo(B[0],B[1]);}v.stroke();v.restore();
+ if(!RM){const A=worldScreen(0,16),B=worldScreen(N,16);v.moveTo(A[0],A[1]);v.lineTo(B[0],B[1]);}v.stroke();v.restore();
  for(const[x,y,c,rw,rh,a]of specks){const[s,t]=worldScreen(x,y);if(s<x0-4||s>x0+vw+4||t<y0-4||t>y0+vh+4)continue;
   v.fillStyle=c<.5?`rgba(30,26,22,${.3+a*.4})`:`rgba(190,178,160,${.15+a*.25})`;v.beginPath();v.ellipse(s,t,rw,rh,0,0,7);v.fill();}
  for(const[x,y,k,w,fl]of puddles){const im=IM['pd_'+k];if(!im||!im.naturalWidth)continue;const h=w*im.naturalHeight/im.naturalWidth*0.5;
@@ -348,7 +381,7 @@ let toastT=0;function toast(t){const e=$('toast');e.textContent=t;e.style.opacit
 let preview=0;
 const segs=(n,full,pre=0)=>{let h='';for(let i=0;i<n;i++)h+=`<b class="${i<full-pre?'f':(i<full?'p':'')}"></b>`;return h;};
 const LOOT_TOTAL=objs.filter(o=>o.loot).length;
-const CHECKPOINT=objs.find(o=>o.name==='checkpoint');
+const CHECKPOINT=RM?(()=>{const o=objs.find(o=>o.name.startsWith('bld_ratusz'));return o||null;})():objs.find(o=>o.name==='checkpoint');
 // ---- skills (bottom bar) ----
 const SK=[
  {id:'aim',ico:'aim',nm:'STRZAŁ CELOWANY',txt:'Postawa strzelecka – precyzyjny strzał w słaby punkt. Na razie tylko postawa: wrogowie dopiero nadejdą.',cost:'AP 5'},
@@ -377,11 +410,11 @@ function useSkill(i){const k=SK[i];
 // ---- objectives ----
 function objectives(){
  const n=inv.length, all=n>=LOOT_TOTAL;
- const L=[[all?'done':'',`Przeszukaj posterunek`,`${n}/${LOOT_TOTAL}`],[sawCheckpoint?'done':'','Sprawdź punkt kontrolny na drodze',''],
+ const L=[[all?'done':'',RM?`Przeszukaj Rynek`:`Przeszukaj posterunek`,`${n}/${LOOT_TOTAL}`],[sawCheckpoint?'done':'',RM?'Zbadaj ratusz (Urząd Miasta)':'Sprawdź punkt kontrolny na drodze',''],
   [trapHit?'fail':(all?'done':''),'(Opcjonalne) Omiń wszystkie sidła','',1]];
  return L.map(([c,t,p,o])=>`<li class="${c}${o?' opt':''}"><i></i><span>${t}</span>${p?`<em>${p}</em>`:''}</li>`).join('');}
 function gainXp(v){const l0=1+Math.floor(hero.xp/100);hero.xp+=v;const l1=1+Math.floor(hero.xp/100);if(l1>l0){toast('AWANS – POZIOM '+l1);log(`Awans na poziom ${l1}!`);}}
-function checkCheckpoint(){if(!sawCheckpoint&&CHECKPOINT&&CHECKPOINT.cells.some(i=>hexDist(hero.c,i)<=2)){sawCheckpoint=true;gainXp(30);toast('CEL: PUNKT KONTROLNY');log('Punkt kontrolny sprawdzony – pusto. Ktoś tu był niedawno.');}}
+function checkCheckpoint(){if(!sawCheckpoint&&CHECKPOINT&&CHECKPOINT.cells.some(i=>hexDist(hero.c,i)<=2)){sawCheckpoint=true;gainXp(30);toast(RM?'CEL: RATUSZ':'CEL: PUNKT KONTROLNY');log(RM?'Ratusz zbadany – wnętrze zawalone, ale ktoś tu niedawno palił ognisko.':'Punkt kontrolny sprawdzony – pusto. Ktoś tu był niedawno.');}}
 function hud(){
  if(!hero.moving)calcReach();
  const hp=hero.hp, ap=hero.ap;
@@ -545,7 +578,7 @@ function step(dt){
   while(hero.path.length){const nc=hero.path[0];if(Math.hypot(cells[nc].x-hero.fx,cells[nc].y-hero.fy)>0.55&&hero.pi<hero.poly.length)break;
    hero.c=nc;hero.path.shift();
    const o=cells[nc].occ; if(o>=0&&objs[o].trap&&!objs[o].sprung){objs[o].sprung=true;hero.hp=Math.max(1,hero.hp-15);hero.path=[];hero.poly=[[cells[nc].x,cells[nc].y]];hero.pi=0;toast('SIDŁA! −15 HP');log('Wdepnęłaś w sidła. −15 HP.');trapHit=true;hud();}
-   checkCheckpoint();}
+   checkCheckpoint();checkPortal();}
   // facing: heading towards a point ~0.9 units ahead on the polyline, with hysteresis so the 8-way sprite doesn't flicker
   const ah=aheadPoint(1.4); const a=worldScreen(hero.fx,hero.fy),bb=worldScreen(ah[0],ah[1]); const sdx=bb[0]-a[0], sdy=(bb[1]-a[1])*2;
   if(Math.hypot(sdx,sdy)>2){ if(Math.abs(sdx)>0.01)hero.face=sdx>0?1:-1;
@@ -597,6 +630,7 @@ function draw(){
   // crosshair
   const[s,t]=worldScreen(c.x,c.y);ctx.beginPath();ctx.ellipse(s,t,9,4.5,0,0,7);ctx.moveTo(s-16,t);ctx.lineTo(s+16,t);ctx.moveTo(s,t-8);ctx.lineTo(s,t+8);ctx.lineWidth=1.6/cam.z;ctx.stroke();
  } else if(hover!==null&&!hero.moving){cellPath(ctx,hover,.95);ctx.strokeStyle='rgba(240,220,190,.35)';ctx.lineWidth=1.5/cam.z;ctx.stroke();}
+ drawPortal();
  // hero base ring
  {hexPath(ctx,hero.fx,hero.fy,.88);ctx.fillStyle='rgba(127,192,72,.12)';ctx.fill();ctx.strokeStyle='rgba(165,235,105,.9)';ctx.lineWidth=2.2/cam.z;ctx.stroke();}
  // sprites, depth-sorted
@@ -622,7 +656,7 @@ function draw(){
   if(!img||!img.complete||!img.naturalWidth)continue;
   const c=rotC(o.cx,o.cy);const[s,t]=iso(c[0],c[1]);
   const w=o.fp*TW*o.k, h=w*img.naturalHeight/img.naturalWidth;
-  const by=t+o.fp*TH/2*0.82; const x0=s-w/2,y0=by-h;
+  const by=t+o.fp*TH/2*(o.bk||0.82); const x0=s-w/2,y0=by-h;
   ctx.drawImage(img,x0,y0,w,h); o._img=img;o._bb=[x0,y0,x0+w,by];
   if(o.loot&&!o.gone){const pulse=.5+.5*Math.sin(T*3+o.x);ctx.save();ctx.globalAlpha=.35+.35*pulse;ctx.strokeStyle='#e8a04a';ctx.lineWidth=2/cam.z;ctx.beginPath();ctx.ellipse(s,t,TW*.42,TH*.42,0,0,7);ctx.stroke();ctx.restore();}
   if(o.cover&&coverShow.has(o))covL.push([o,s,by]);
@@ -699,6 +733,8 @@ function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;try{step(dt);
 function ready(){return loaded>=toLoad;}
 window.__a={useSkill,setHover,click,get hoverPath(){return hoverPath},cam,hero,objs,cells,findPath,hexDist,nbrs,get rot(){return rot},get inv(){return inv},scr:(x,y)=>{const[s,t]=worldScreen(x,y);return[(s-cam.x)*cam.z+W/2,(t-cam.y)*cam.z+H/2]}};
 const startBtn=$('start');startBtn.textContent='ŁADOWANIE…';
+if(RM){document.querySelector('#obj .mt').innerHTML='RYNEK <span>— NOWY SĄCZ</span>';const v=$('ver');if(v)v.innerHTML+='<br><small>Plan: © współtwórcy OpenStreetMap (ODbL)</small>';const at=document.createElement('div');at.style.cssText='position:fixed;right:8px;bottom:4px;font:10px sans-serif;color:#b9ad98;opacity:.6;z-index:5;pointer-events:none';at.textContent='© współtwórcy OpenStreetMap (ODbL)';document.body.appendChild(at);}
+window.__ash={get hero(){return hero;},PORTAL,cells,worldScreen,cam,centerOn,get W(){return W;},get H(){return H;}}; // podgląd do testów
 const wait=setInterval(()=>{startBtn.textContent=ready()?'START':`ŁADOWANIE ${loaded}/${toLoad}`;if(ready()){clearInterval(wait);buildGround();buildCoverLabels();centerOn(hero.fx,hero.fy);cam.z=Math.min(1.1,Math.max(.6,W/1100));hud();requestAnimationFrame(loop);}},100);
-startBtn.onclick=()=>{if(!ready())return;$('tag').style.display='block';$('title').style.opacity=0;setTimeout(()=>$('title').remove(),600);log('Posterunek B-14. Przeszukaj teren i zbierz łup.');log('Kliknij heks, by iść. Zielona linia = zasięg AP w tej turze.');};
+startBtn.onclick=()=>{if(!ready())return;$('tag').style.display='block';$('title').style.opacity=0;setTimeout(()=>$('title').remove(),600);log(RM?'Rynek, Nowy Sącz. Plan miasta z OpenStreetMap, reszta to wyobraźnia.':'Posterunek B-14. Przeszukaj teren i zbierz łup.');log('Kliknij heks, by iść. Zielona linia = zasięg AP w tej turze.');};
 }
