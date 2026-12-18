@@ -10,8 +10,8 @@ raster 3 m/kafel (teren, strefy) -> budynki pokryte kwadratowymi modułami 4/3/2
 import json, math, random, sys
 from collections import deque
 
-M = 3.0            # metrów na kafel
-N = 64             # rozmiar mapy w kaflach (192 m)
+M = 2.0            # metrów na kafel (kafel ≈ 2 m, żeby Ranger nie był olbrzymem przy budynkach)
+N = 80             # rozmiar mapy w kaflach (160 m)
 src, dst = sys.argv[1], sys.argv[2]
 fs = json.load(open(src, encoding='utf-8'))['features']
 
@@ -57,7 +57,7 @@ ZN = ['Obrzeża', 'Starówka', 'Rynek', 'Ulice', 'Planty i zieleń', 'Parking']
 ctr = (N / 2, N / 2)
 for y in range(N):
     for x in range(N):
-        if math.hypot(x + .5 - ctr[0], y + .5 - ctr[1]) < 26: zone[y][x] = 1
+        if math.hypot(x + .5 - ctr[0], y + .5 - ctr[1]) < 39: zone[y][x] = 1
 bld = []   # (ring_tiles, props)
 for f in fs:
     p = f['properties']; g = f['geometry']
@@ -73,8 +73,9 @@ for f in fs:
                 for x in range(N):
                     if inside((x + .5, y + .5), ring): ground[y][x], zone[y][x] = t
 roads = []
-WID = {'tertiary': (3.0, ASPH), 'secondary': (3.4, ASPH), 'residential': (2.4, ASPH), 'living_street': (2.2, ASPH), 'service': (1.8, ASPH),
-       'pedestrian': (2.6, GRAV), 'footway': (1.5, GRAV), 'steps': (1.5, GRAV), 'path': (1.2, GRAV), 'cycleway': (1.5, GRAV)}
+WIDM = {'tertiary': (7, ASPH), 'secondary': (8, ASPH), 'residential': (5.5, ASPH), 'living_street': (5, ASPH), 'service': (3.5, ASPH),
+        'pedestrian': (6, GRAV), 'footway': (2, GRAV), 'steps': (2, GRAV), 'path': (1.8, GRAV), 'cycleway': (2, GRAV)}
+WID = {k: (max(1.4, w / M), t) for k, (w, t) in WIDM.items()}   # szerokość w kaflach (min. 1,4, by chodnik był ciągły na siatce)
 for f in fs:
     p = f['properties']
     if f['geometry']['type'] == 'LineString' and p.get('highway') in WID:
@@ -104,7 +105,8 @@ for ring, p in bld:
     elif p.get('building') in ('church', 'chapel') or p.get('amenity') == 'place_of_worship': kind = 'kosciol'
     lv = int(p['building:levels']) if str(p.get('building:levels', '')).isdigit() else None
     dist = math.hypot(cx - ctr[0], cy - ctr[1])
-    if lv is None: lv = 3 if dist < 22 else 2
+    if lv is None: lv = 2
+    if p.get('levels_forced') is None and lv >= 3: lv = 2   # kamienice mają 2 piętra
     if p.get('building') in ('outbuilding', 'shed', 'service', 'toilets', 'shelter'): lv = 1
     lv = max(1, min(4, lv))
     if kind == 'ratusz': lv = 3
@@ -139,7 +141,7 @@ for x, y in tb['tiles']:
 while q:
     x, y = q.popleft()
     if ground[y][x] == ASPH or ground[y][x] == GRASS: continue
-    if abs(x + .5 - tb['c'][0]) > 19 or abs(y + .5 - tb['c'][1]) > 19: continue
+    if abs(x + .5 - tb['c'][0]) > 29 or abs(y + .5 - tb['c'][1]) > 29: continue
     ground[y][x] = GRAV; zone[y][x] = 2
     for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
         n = (x + dx, y + dy)
@@ -175,17 +177,17 @@ def scatter(name, want, test, tries=4000):
         if test(x, y) and put(name, x, y): k += 1
     return k
 cx0, cy0 = int(tb['c'][0]), int(tb['c'][1])
-rynek = lambda x, y: zone[y][x] == 2 and math.hypot(x - cx0, y - cy0) > 8
+rynek = lambda x, y: zone[y][x] == 2 and math.hypot(x - cx0, y - cy0) > 12
 # strażnicy: wyciągamy start dla gracza po południowej stronie ratusza
-scatter('stall_a', 6, rynek); scatter('sedan', 3, rynek); scatter('pickup', 2, rynek)
-scatter('crates_barrels', 3, rynek); scatter('sandbags', 4, lambda x, y: zone[y][x] == 2 and 4 < math.hypot(x - cx0, y - cy0) < 12)
-scatter('tarp_crates', 2, rynek); scatter('tent', 1, rynek); scatter('generator', 1, rynek)
-scatter('campfire', 1, lambda x, y: zone[y][x] == 2 and 5 < math.hypot(x - cx0, y - cy0) < 12)
-scatter('floodlight', 3, lambda x, y: zone[y][x] == 2); scatter('map_table', 1, rynek); scatter('ruin_pillar', 4, lambda x, y: zone[y][x] == 2)
-scatter('tree', 5, lambda x, y: zone[y][x] == 2 and math.hypot(x - cx0, y - cy0) > 7)
+scatter('stall_a', 10, rynek); scatter('sedan', 5, rynek); scatter('pickup', 3, rynek)
+scatter('crates_barrels', 5, rynek); scatter('sandbags', 7, lambda x, y: zone[y][x] == 2 and 6 < math.hypot(x - cx0, y - cy0) < 18)
+scatter('tarp_crates', 3, rynek); scatter('tent', 2, rynek); scatter('generator', 2, rynek)
+scatter('campfire', 1, lambda x, y: zone[y][x] == 2 and 8 < math.hypot(x - cx0, y - cy0) < 18)
+scatter('floodlight', 5, lambda x, y: zone[y][x] == 2); scatter('map_table', 1, rynek); scatter('ruin_pillar', 6, lambda x, y: zone[y][x] == 2)
+scatter('tree', 8, lambda x, y: zone[y][x] == 2 and math.hypot(x - cx0, y - cy0) > 10)
 road = lambda x, y: zone[y][x] == 3 and ground[y][x] == ASPH
-scatter('sedan', 6, road); scatter('pickup', 3, road); scatter('concrete_fence', 6, road); scatter('barrier', 3, road)
-scatter('ruin_wall', 4, lambda x, y: zone[y][x] == 1 and ground[y][x] != ASPH)
+scatter('sedan', 10, road); scatter('pickup', 5, road); scatter('concrete_fence', 9, road); scatter('barrier', 4, road)
+scatter('ruin_wall', 6, lambda x, y: zone[y][x] == 1 and ground[y][x] != ASPH)
 green = lambda x, y: ground[y][x] == GRASS
 scatter('tree', 40, green, 8000); scatter('bush0', 14, green); scatter('bush1', 14, green); scatter('bush2', 10, green); scatter('rocks', 8, green)
 scatter('tree', 14, lambda x, y: zone[y][x] == 0 and ground[y][x] == DIRT); scatter('rocks', 10, lambda x, y: zone[y][x] == 0)
@@ -195,10 +197,10 @@ k = 0
 for n in LOOT:
     for _ in range(3000):
         x, y = rnd.randrange(N), rnd.randrange(N)
-        if zone[y][x] in (1, 2, 3) and not taken[y][x] and ground[y][x] != GRASS and math.hypot(x - cx0, y - cy0) < 24 and not occ[y][x]:
+        if zone[y][x] in (1, 2, 3) and not taken[y][x] and ground[y][x] != GRASS and math.hypot(x - cx0, y - cy0) < 36 and not occ[y][x]:
             taken[y][x] = True; props.append(dict(n=n, x=x, y=y, d=rnd.randrange(4))); break
 # start: wolny kafel na Rynku najbliżej południowo-wschodniej strony ratusza
-cand = [(math.hypot(x - cx0 - 8, y - cy0 - 10), x, y) for y in range(N) for x in range(N) if zone[y][x] == 2 and not taken[y][x]]
+cand = [(math.hypot(x - cx0 - 12, y - cy0 - 15), x, y) for y in range(N) for x in range(N) if zone[y][x] == 2 and not taken[y][x]]
 start = min(cand)[1:] if cand else (N // 2, N // 2 + 10)
 out = dict(name='Rynek – Nowy Sącz', N=N, M=M, rot_deg=round(math.degrees(ROT), 1), origin=[lat0, lon0],
            attribution='© współtwórcy OpenStreetMap (ODbL)', zones=ZN,
