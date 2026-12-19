@@ -194,6 +194,9 @@ for(const d of WDIRS) load('w_'+d,`assets/ranger/walk_${d}.webp`);
 for(const d of WDIRS) load('c_'+d,`assets/ranger/crouch_${d}.webp`);
 for(const [w,st] of [['rifle','stand'],['rifle','crouch'],['pistol','stand'],['pistol','crouch'],['shotgun','stand']])for(const d of WDIRS)load('s_'+w+'_'+st+'_'+d,`assets/ranger/shoot_${w}_${st}_${d}.webp`);
 for(const t of ['lookout','gunner','psycho','scavenger']) for(const d of WDIRS) load('e_'+t+'_'+d,`assets/enemies/${t}_${d}.webp`);
+// chód wrogów: paski n klatek na kierunek (tools/walk.py); hk = mnożnik wysokości względem ETYPES.h
+const WALKM={lookout:{n:8,fw:282,fh:300,hk:1.017},gunner:{n:7,fw:354,fh:300,hk:1.02},psycho:{n:7,fw:319,fh:300,hk:1},scavenger:{n:8,fw:311,fh:300,hk:1}};
+for(const t in WALKM) for(const d of WDIRS) load('w_'+t+'_'+d,`assets/enemies/${t}_walk_${d}.webp`);
 for(const n of ['dirt','asphalt','gravel','grass','ash']) load('t_'+n,`assets/tex_${n}.jpg`); // seamless tiles generated from the battle-screen concept
 for(let i=0;i<4;i++) load('pd_'+i,`assets/puddle_${i}.png`);
 
@@ -392,10 +395,14 @@ if(!RM){spawnEnemy('lookout',23.2,8.6);spawnEnemy('gunner',15.4,10.6);spawnEnemy
 function eHud(e){const st=(e.blind>0?'RANNY W RĘKĘ ':'')+(e.slow>0?'KULEJE':'');if(e.elS!==st){e.elS=st;e.el.dataset.st=st;}e.elB.style.width=Math.max(0,e.hp/e.hpMax*100)+'%';e.elV.textContent=Math.max(0,Math.ceil(e.hp))+'/'+e.hpMax;}
 function eDir(e){const a=worldScreen(e.fx,e.fy),b=worldScreen(e.fx+Math.cos(e.ang),e.fy+Math.sin(e.ang));
  const ang=Math.atan2((b[1]-a[1])*2,b[0]-a[0]);return WDIRS[((Math.round(ang/(Math.PI/4))%8)+8)%8];}
-function eFrame(e){const img=IM['e_'+e.t+'_'+eDir(e)];if(!img||!img.naturalWidth)return null;
- const c=rotC(e.fx,e.fy),[s,t]=iso(c[0],c[1]),h=ETYPES[e.t].h,w=h*img.naturalWidth/img.naturalHeight;
- const bob=!e.alive?0:e.moving?Math.abs(Math.sin(e.dist*5))*3:Math.sin(T*1.5+e.ph)*.6;
- return{img,s,t,w,h,bob,x0:s-w/2,y0:t+6-h-bob};}
+function eFrame(e){const dir=eDir(e),wm=WALKM[e.t],wimg=wm&&e.alive&&e.moving&&IM['w_'+e.t+'_'+dir];
+ let img=IM['e_'+e.t+'_'+dir],sx=0,sw,sh,h=ETYPES[e.t].h;
+ if(wimg&&wimg.naturalWidth){img=wimg;sw=wm.fw*wimg.naturalWidth/(wm.fw*wm.n);sx=Math.floor(e.dist/.2)%wm.n*sw;sh=wimg.naturalHeight;h=h*wm.hk*(wimg.naturalHeight/wm.fh);}
+ if(!img||!img.naturalWidth)return null;
+ if(sw===undefined){sw=img.naturalWidth;sh=img.naturalHeight;}
+ const c=rotC(e.fx,e.fy),[s,t]=iso(c[0],c[1]),w=h*sw/sh;
+ const bob=!e.alive?0:e.moving?(img===wimg?0:Math.abs(Math.sin(e.dist*5))*3):Math.sin(T*1.5+e.ph)*.6;
+ return{img,sx,sw,sh,s,t,w,h,bob,x0:s-w/2,y0:t+6-h-bob};}
 function eCorners(f,a){const px=f.s,py=f.t+6,co=Math.cos(a),si=Math.sin(a);
  const P=(x,y)=>{x-=px;y-=py;return[x*co-y*si+px,x*si+y*co+py];};
  return[...P(f.x0,f.y0),...P(f.x0+f.w,f.y0),...P(f.x0+f.w,f.y0+f.h),...P(f.x0,f.y0+f.h)];}
@@ -403,8 +410,8 @@ function drawEnemy(e){const f=eFrame(e);if(!f)return;
  let rot=0,tint=null;
  if(!e.alive){rot=Math.min(1,e.dieT/.45)*Math.PI/2*e.fall;tint=[.55,.5,.5,1];}
  else{R.fill(ellPts(f.s,f.t+2,TW*.2,TH*.15,20),[.04,.03,.024,.32]);if(e.flash>0)tint=[1.9,.75,.7,1];}
- R.quad(f.img,0,0,f.img.naturalWidth,f.img.naturalHeight,eCorners(f,rot),{foot:[f.s,f.t+6],lit:1,bump:.6,tint});}
-function enemyShadow(e,U){const f=eFrame(e);if(!f)return;castShadowGL(f.img,0,0,f.img.naturalWidth,f.img.naturalHeight,f.x0,f.y0,f.w,f.h,f.s,f.t+4,U);}
+ R.quad(f.img,f.sx,0,f.sw,f.sh,eCorners(f,rot),{foot:[f.s,f.t+6],lit:1,bump:.6,tint});}
+function enemyShadow(e,U){const f=eFrame(e);if(!f)return;castShadowGL(f.img,f.sx,0,f.sw,f.sh,f.x0,f.y0,f.w,f.h,f.s,f.t+4,U);}
 function enemyAtScreen(wx,wy){let best=null,bd=-1e9;
  for(const e of ENEMIES){if(!e.alive)continue;const f=eFrame(e);if(!f)continue;
   if(wx>=f.s-f.w*.32&&wx<=f.s+f.w*.32&&wy>=f.t+6-f.h&&wy<=f.t+8){const d=f.t;if(d>bd){bd=d;best=e;}}}
