@@ -1,6 +1,6 @@
 {
 'use strict';
-const VERSION='0.8.0';
+const VERSION='0.9.0';
 const MAPNAME=new URLSearchParams(location.search).get('map');
 // map=rynek: Rynek w Nowym Sączu zbudowany z danych OpenStreetMap (tools/osm_to_map.py -> maps/rynek.json)
 const RM=MAPNAME==='rynek'?(()=>{const x=new XMLHttpRequest();x.open('GET','maps/rynek.json?v='+VERSION,false);x.send();return JSON.parse(x.responseText);})():null;
@@ -159,7 +159,7 @@ for(let t=0;t<260;t++){
 }
 }
 const START=RM?cellAtWorld(RM.start[0]+.5,RM.start[1]+.5):cellAtWorld(12.5,18.5);
-const hero={med:0,xp:0,wdir:'SE',dist:0,poly:[],pi:0,c:START,fx:cells[START].x,fy:cells[START].y,path:[],face:1,pose:'idle',crouch:false,aim:false,hp:100,ap:12,apMax:12,bob:0,moving:false};
+const hero={med:0,xp:0,wdir:'SE',dist:0,poly:[],pi:0,c:START,fx:cells[START].x,fy:cells[START].y,path:[],face:1,pose:'idle',crouch:false,aim:false,weapon:'rifle',shoot:null,hp:100,ap:12,apMax:12,bob:0,moving:false};
 // ---------- portal między mapami ----------
 // Demo B-14 <-> Rynek w Nowym Sączu. Wejście na heks portalu przenosi na drugą mapę (przeładowanie strony z ?map=).
 const PORTAL=(()=>{const tx=RM?RM.start[0]-4:21, ty=RM?RM.start[1]-4:21;let best=-1,bd=1e9;
@@ -192,7 +192,8 @@ const STAND_FRAME=2;
 const WDIRS=['E','SE','S','SW','W','NW','N','NE']; // screen directions, clockwise from screen-right
 for(const d of WDIRS) load('w_'+d,`assets/ranger/walk_${d}.webp`);
 for(const d of WDIRS) load('c_'+d,`assets/ranger/crouch_${d}.webp`);
-for(const t of ['lookout','gunner','psycho']) for(const d of WDIRS) load('e_'+t+'_'+d,`assets/enemies/${t}_${d}.webp`);
+for(const [w,st] of [['rifle','stand'],['rifle','crouch'],['pistol','stand'],['pistol','crouch'],['shotgun','stand']])for(const d of WDIRS)load('s_'+w+'_'+st+'_'+d,`assets/ranger/shoot_${w}_${st}_${d}.webp`);
+for(const t of ['lookout','gunner','psycho','scavenger']) for(const d of WDIRS) load('e_'+t+'_'+d,`assets/enemies/${t}_${d}.webp`);
 for(const n of ['dirt','asphalt','gravel','grass','ash']) load('t_'+n,`assets/tex_${n}.jpg`); // seamless tiles generated from the battle-screen concept
 for(let i=0;i<4;i++) load('pd_'+i,`assets/puddle_${i}.png`);
 
@@ -375,6 +376,7 @@ function findPath(s,t){
 const ETYPES={
  lookout:{pl:'Raider Lookout',hp:42,ap:6,range:10,dmg:[9,15],shots:1,gun:'rifle',keep:7,h:112},
  gunner:{pl:'Raider Gunner',hp:58,ap:5,range:7,dmg:[5,8],shots:3,gun:'rifle',keep:5,h:108},
+ scavenger:{pl:'Raider Scavenger',hp:44,ap:6,range:7,dmg:[10,16],shots:1,gun:'hex',keep:5,h:114},
  psycho:{pl:'Raider Psycho',hp:48,ap:7,range:1,dmg:[16,24],shots:1,gun:null,keep:1,h:118},
 };
 const ENEMIES=[], FX=[];
@@ -386,7 +388,7 @@ function spawnEnemy(t,x,y){const T=ETYPES[t],c=freeNear(x,y);if(c<0)return;
  el.innerHTML=`<div class="en">${T.pl}</div><div class="eb"><i></i></div><div class="ev">HP <b>${T.hp}/${T.hp}</b></div>`;
  $('tag').parentNode.appendChild(el);e.el=el;e.elB=el.querySelector('i');e.elV=el.querySelector('b');e.elT='';
  ENCELL.add(c);ENEMIES.push(e);return e;}
-if(!RM){spawnEnemy('lookout',23.2,8.6);spawnEnemy('gunner',15.4,10.6);spawnEnemy('psycho',17.4,14.4);}
+if(!RM){spawnEnemy('lookout',23.2,8.6);spawnEnemy('gunner',15.4,10.6);spawnEnemy('psycho',17.4,14.4);spawnEnemy('scavenger',20.6,16.2);}
 function eHud(e){e.elB.style.width=Math.max(0,e.hp/e.hpMax*100)+'%';e.elV.textContent=Math.max(0,Math.ceil(e.hp))+'/'+e.hpMax;}
 function eDir(e){const a=worldScreen(e.fx,e.fy),b=worldScreen(e.fx+Math.cos(e.ang),e.fy+Math.sin(e.ang));
  const ang=Math.atan2((b[1]-a[1])*2,b[0]-a[0]);return WDIRS[((Math.round(ang/(Math.PI/4))%8)+8)%8];}
@@ -410,24 +412,29 @@ function enemyAtScreen(wx,wy){let best=null,bd=-1e9;
 const clampN=(v,a,b)=>Math.max(a,Math.min(b,v));
 const rndI=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
 function enemyCover(e){let best=0;for(const n of nbrs(e.c)){const o=cells[n].occ;if(o<0)continue;const ob=objs[o];if(!ob.cover||ob.gone)continue;best=Math.max(best,ob.cover===2?50:25);}return best;}
-function chanceToHit(d,cov){return clampN(Math.round(92-3.5*Math.max(0,d-1)-cov*.7),10,95);}
-function tracer(ax,ay,bx,by,hit){FX.push({a:[ax,ay],b:[bx,by],t:.16,hit});}
+const WPN={rifle:{pl:'Karabin snajperski',ap:5,range:10,dmg:[20,32],snd:'rifle',fall:3.5},pistol:{pl:'Pistolet',ap:3,range:6,dmg:[11,17],snd:'pistol',fall:3},shotgun:{pl:'Strzelba',ap:5,range:4,dmg:[26,40],snd:'shotgun',fall:9}};
+const WORDER=['rifle','pistol','shotgun'];
+function cycleWeapon(){if(hero.moving||eTurn)return;hero.weapon=WORDER[(WORDER.indexOf(hero.weapon)+1)%3];const W=WPN[hero.weapon];toast(W.pl.toUpperCase());log(`Broń: ${W.pl} (${W.ap} AP, zasięg ${W.range}, obrażenia ${W.dmg[0]}–${W.dmg[1]}).`);AUD.sfx('click');hud();}
+function chanceToHit(d,cov,fall){return clampN(Math.round(92-(fall||3.5)*Math.max(0,d-1)-cov*.7),10,95);}
+function heroDirTo(tx,ty){const a=worldScreen(hero.fx,hero.fy),b=worldScreen(tx,ty);const ang=Math.atan2((b[1]-a[1])*2,b[0]-a[0]);return WDIRS[((Math.round(ang/(Math.PI/4))%8)+8)%8];}
+function tracer(ax,ay,bx,by,hit,hex){FX.push({a:[ax,ay],b:[bx,by],t:hex?.3:.16,hit,hex});}
 function alertAll(){for(const e of ENEMIES)if(e.alive&&hexDist(e.c,hero.c)<=22)e.alert=true;}
 function killEnemy(e){e.alive=false;e.dieT=0;ENCELL.delete(e.c);e.el.style.display='none';AUD.voice('death');gainXp(40);
  const left=ENEMIES.filter(x=>x.alive).length;log(`${ETYPES[e.t].pl} nie żyje.`);
  if(!left){toast('WSZYSCY WROGOWIE POKONANI');log('Posterunek oczyszczony z bandytów.');}hud();}
 function playerShoot(e){
  if(!e.alive||eTurn||lost||hero.moving)return;
- const d=hexDist(hero.c,e.c);
- if(d>10){toast('ZA DALEKO');log('Cel poza zasięgiem (10 heksów).');return;}
- if(hero.ap<5){toast('ZA MAŁO AP');log('Strzał celowany kosztuje 5 AP.');return;}
- hero.ap-=5;
+ const W=WPN[hero.weapon],d=hexDist(hero.c,e.c);
+ if(d>W.range){toast('ZA DALEKO');log(`Cel poza zasięgiem (${W.range} heksów, ${W.pl}).`);return;}
+ if(hero.ap<W.ap){toast('ZA MAŁO AP');log(`${W.pl}: strzał kosztuje ${W.ap} AP.`);return;}
+ hero.ap-=W.ap;
  const a=worldScreen(hero.fx,hero.fy),b=worldScreen(e.fx,e.fy);hero.face=b[0]>=a[0]?1:-1;
+ hero.wdir=heroDirTo(e.fx,e.fy);hero.shoot={t:0,w:hero.weapon,st:(hero.crouch||coverNear(hero.c))?'crouch':'stand',dir:hero.wdir};
  hero.aim=true;hero.aimT=1.1;alertAll();
- const ch=chanceToHit(d,enemyCover(e)),hit=Math.random()*100<ch;
- AUD.shot('rifle');tracer(hero.fx,hero.fy,e.fx,e.fy,hit);
+ const ch=chanceToHit(d,enemyCover(e),W.fall),hit=Math.random()*100<ch;
+ AUD.shot(W.snd);tracer(hero.fx,hero.fy,e.fx,e.fy,hit);
  setTimeout(()=>{
-  if(hit){let dmg=rndI(20,32);const crit=Math.random()<.12;if(crit)dmg=Math.round(dmg*1.5);
+  if(hit){let dmg=rndI(W.dmg[0],W.dmg[1]);const crit=Math.random()<.12;if(crit)dmg=Math.round(dmg*1.5);
    e.hp-=dmg;e.flash=.25;AUD.hit('flesh');if(e.hp>0)AUD.voice('pain');
    toast((crit?'KRYT! ':'')+'−'+dmg+' HP');log(`Trafiasz: ${ETYPES[e.t].pl} −${dmg} HP${crit?' (trafienie krytyczne)':''}.`);eHud(e);if(e.hp<=0)killEnemy(e);}
   else{AUD.hit('metal');toast('PUDŁO');log(`Pudło (${ch}% szans).`);}
@@ -469,7 +476,7 @@ function enemyAct(e,E){
  const shoot=(k)=>{if(lost)return;
   const ch=clampN(Math.round((T.range===1?88:80)-3*Math.max(0,d-1)-pct*(T.range===1?.4:.65)),10,92),hit=Math.random()*100<ch;
   e.ang=Math.atan2(hero.fy-e.fy,hero.fx-e.fx);
-  if(T.gun){AUD.shot(T.gun);tracer(e.fx,e.fy,hero.fx,hero.fy,hit);}else{AUD.voice('yell');AUD.hit('metal');}
+  if(T.gun){AUD.shot(T.gun);tracer(e.fx,e.fy,hero.fx,hero.fy,hit,T.gun==='hex');}else{AUD.voice('yell');AUD.hit('metal');}
   if(hit){const dmg=rndI(T.dmg[0],T.dmg[1]);hero.hp=Math.max(0,hero.hp-dmg);AUD.hit('flesh');if(k===0||!T.gun)AUD.voice('pain');
    toast(`−${dmg} HP (${T.pl})`);log(`${T.pl} trafia: −${dmg} HP.`);hud();
    if(hero.hp<=0){lost=true;toast('PORAŻKA');log('Ranger padła. Odśwież stronę (F5), by spróbować ponownie.');AUD.voice('death');}}
@@ -488,7 +495,7 @@ function stepEnemies(dt){
  if(E.i>=E.q.length){eTurn=null;endEnemyTurn();return;}
  const e=E.q[E.i++];if(!e.alive)return;E.cur=e;enemyDecide(e,E);}
 function drawFX(){for(const f of FX){const a=worldScreen(f.a[0],f.a[1]),b=worldScreen(f.b[0],f.b[1]);
-  const al=Math.min(1,f.t/.1);R.line([a[0],a[1]-58,b[0],b[1]-54],2.2,[1,.85,.45,al]);R.line([a[0],a[1]-58,b[0],b[1]-54],5,[1,.6,.2,al*.25]);}}
+  const al=Math.min(1,f.t/.1);const c1=f.hex?[.85,.5,1,al]:[1,.85,.45,al],c2=f.hex?[.6,.2,1,al*.35]:[1,.6,.2,al*.25];R.line([a[0],a[1]-58,b[0],b[1]-54],f.hex?3:2.2,c1);R.line([a[0],a[1]-58,b[0],b[1]-54],f.hex?9:5,c2);}}
 const stepMul=()=>hero.crouch?1.5:1;
 function pathCost(p){return Math.ceil(p.length*stepMul());}
 // all hexes reachable with the AP left (BFS on the hex graph)
@@ -661,6 +668,7 @@ addEventListener('keydown',e=>{
  else if(k==='g'){showGrid=!showGrid;hud();}
  else if(k===' '){centerOn(hero.fx,hero.fy);e.preventDefault();}
  else if(k==='enter')endTurn();
+ else if(k==='x')cycleWeapon();
  else if(k==='t'){setEnv(envI+1);toast(ENVS[envI].pl);}
  else if(k==='l'){lightOn=!lightOn;$('oLit').checked=lightOn;localStorage.setItem('ash_lit',lightOn?1:0);toast(lightOn?'ŚWIATŁO DYNAMICZNE':'BEZ OŚWIETLENIA');}
  const s=30/cam.z; if(k==='arrowleft'||k==='a')cam.x-=s; if(k==='arrowright'||k==='d')cam.x+=s; if(k==='arrowup'||k==='w')cam.y-=s; if(k==='arrowdown'||k==='s')cam.y+=s;
@@ -712,7 +720,7 @@ function startWalk(){hero.poly=smoothPath(hero.path).slice(1);hero.pi=0;}
 function aheadPoint(L){let x=hero.fx,y=hero.fy;for(let i=hero.pi;i<hero.poly.length;i++){const[px,py]=hero.poly[i];const d=Math.hypot(px-x,py-y);if(d>=L)return[x+(px-x)/d*L,y+(py-y)/d*L];L-=d;x=px;y=py;}return[x,y];}
 function step(dt){
  T+=dt;
- stepEnemies(dt);
+ stepEnemies(dt);if(hero.shoot){hero.shoot.t+=dt;if(hero.shoot.t>.7)hero.shoot=null;}
  if(hero.moving){
   // follow the smoothed polyline; hex cells are tracked as we pass through them
   const sp=(hero.crouch?2.0:3.3)*dt; let left=sp;
@@ -873,8 +881,14 @@ function draw(){
   const sx=Math.round(x-L.w/2),sy=Math.round(y-L.h);R.rect(L.c,0,0,L.c.width,L.c.height,(sx-W/2)/cam.z+cam.x,(sy-H/2)/cam.z+cam.y,L.w/cam.z,L.h/cam.z,{bump:0});}
  R.end();
 }
+const SHOOT_HS=114,SHOOT_HC=84;
+const SHOOT_VEC=d=>{const a=WDIRS.indexOf(d)*Math.PI/4;return[Math.cos(a),Math.sin(a)/2];};
 function heroFrame(){ // what the Ranger shows this frame: {img,sx,sy,sw,sh,x0,y0,w,h,s,t,flip,rotA}
  const c=rotC(hero.fx,hero.fy);const[s,t]=iso(c[0],c[1]);
+ const sh=hero.shoot&&IM['s_'+(hero.shoot.w==='shotgun'&&hero.shoot.st==='crouch'?'rifle':hero.shoot.w)+'_'+hero.shoot.st+'_'+hero.shoot.dir]; // no kneeling shotgun sheet yet: kneeling uses the rifle pose
+ if(sh&&sh.naturalWidth){ // firing pose, 8 directions; recoil kicks the figure back along the aim direction
+  const H=hero.shoot.st==='crouch'?SHOOT_HC:SHOOT_HS,k=H/sh.naturalHeight,w=sh.naturalWidth*k,h=H,tt=hero.shoot.t,kick=tt<.12?tt/.12:Math.max(0,1-(tt-.12)/.3),ua=SHOOT_VEC(hero.shoot.dir);
+  return{img:sh,sx:0,sy:0,sw:sh.naturalWidth,sh:sh.naturalHeight,x0:s-w/2-ua[0]*kick*4,y0:t+6-h-ua[1]*kick*2,w,h,s,t,flip:1,rotA:0,gun:true};}
  const cimg=IM['c_'+hero.wdir];
  if(hero.crouch&&cimg&&cimg.naturalWidth){ // crouch walk, 8 directions × 8 frames; crouched and still = first frame of the strip
   const fw=cimg.naturalWidth/8, fh=cimg.naturalHeight, fr=hero.moving?Math.floor(hero.dist/0.17)%8:0, k=78/fh;
@@ -909,6 +923,10 @@ function drawHero(){
  const f=heroFrame();if(!f)return;
  R.fill(ellPts(f.s,f.t+2,TW*.2,TH*.15,20),[.04,.03,.024,.32]); // contact shadow
  R.quad(f.img,f.sx,f.sy,f.sw,f.sh,heroCorners(f),{foot:[f.s,f.t+6],lit:1,bump:.6});
+ if(f.gun&&hero.shoot&&hero.shoot.t<.09){ // muzzle flash at the gun tip
+  const u=SHOOT_VEC(hero.shoot.dir),L=hero.shoot.w==='pistol'?30:hero.shoot.w==='shotgun'?40:52,hh=hero.shoot.st==='crouch'?.64:.72,q=1-hero.shoot.t/.09,sz=(hero.shoot.w==='shotgun'?15:11)*q+4;
+  const gx=f.s+u[0]*L*(Math.abs(u[0])+Math.abs(u[1])>0?1:0),gy=f.t+6-f.h*hh+u[1]*L;
+  R.fill(ellPts(gx,gy,sz*1.5,sz,14),[1,.78,.35,.55*q]);R.fill(ellPts(gx,gy,sz*.7,sz*.5,12),[1,.97,.8,.9*q]);}
 }
 function loop(now){const dt=Math.min(.05,(now-last)/1000),raw=now-last;last=now;
  const t0=performance.now();try{step(dt);draw();placeUI();}catch(e){console.error(e);}cpuMs=cpuMs*.95+(performance.now()-t0)*.05;

@@ -42,8 +42,14 @@ const AUD=(()=>{
   for(const k in A){const b=buf[A[k].f];if(!b||amb[k])continue;const s=ctx.createBufferSource();s.buffer=b;s.loop=true;const g=ctx.createGain();g.gain.value=0;s.connect(g);g.connect(gAmb);s.start(0,Math.random()*b.duration);amb[k]={g,t:0};}
   ambDecoded=true;
  }
+ // synthesized 'hex bolt' (no sample needed): rising sine sweep + detuned saw shimmer + noise crackle
+ function hexSnd(o){const t=ctx.currentTime,g=ctx.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.5*(o.vol==null?1:o.vol),t+.02);g.gain.exponentialRampToValueAtTime(.001,t+.55);g.connect(gSfx);
+  const o1=ctx.createOscillator();o1.type='sine';o1.frequency.setValueAtTime(180,t);o1.frequency.exponentialRampToValueAtTime(1400,t+.18);o1.frequency.exponentialRampToValueAtTime(260,t+.5);o1.connect(g);o1.start(t);o1.stop(t+.6);
+  const o2=ctx.createOscillator();o2.type='sawtooth';o2.frequency.setValueAtTime(190,t);o2.frequency.exponentialRampToValueAtTime(1480,t+.18);o2.frequency.exponentialRampToValueAtTime(270,t+.5);o2.detune.value=18;const g2=ctx.createGain();g2.gain.value=.25;o2.connect(g2);g2.connect(g);o2.start(t);o2.stop(t+.6);
+  const nb=ctx.createBuffer(1,ctx.sampleRate*.4,ctx.sampleRate),d=nb.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,2);
+  const ns=ctx.createBufferSource();ns.buffer=nb;const bp=ctx.createBiquadFilter();bp.type='bandpass';bp.frequency.value=3200;bp.Q.value=1.2;const g3=ctx.createGain();g3.gain.value=.35;ns.connect(bp);bp.connect(g3);g3.connect(g);ns.start(t);}
  function sfx(name,o={}){
-  if(!ctx||st.mute)return;const grp=G[name];if(!grp)return;const files=grp[0];
+  if(!ctx||st.mute)return;if(name==='shot_hex')return hexSnd(o);const grp=G[name];if(!grp)return;const files=grp[0];
   const n=files[(Math.random()*files.length)|0];const b=buf[n];if(!b){load(n);return;}
   const s=ctx.createBufferSource();s.buffer=b;s.playbackRate.value=(o.rate||1)*(.95+Math.random()*.1);
   const g=ctx.createGain();g.gain.value=grp[1]*(o.vol==null?1:o.vol);let out=g;
