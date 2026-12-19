@@ -16,6 +16,11 @@ Grywalne demo mapy (posterunek B-14) działa w przeglądarce: [game/index.html](
 - łup do zebrania i ekwipunek,
 - **render WebGL2** (`game/render-gl.js`) z oświetleniem per piksel: ambient + ciepłe słońce (cienie słońca wypalone w kawałkach terenu) + do 16 świateł lokalnych (ognisko z migotaniem, lampa naftowa, reflektory, okno przyczepy); normalne sprite'ów wyliczane w locie z jasności grafiki; post-proces: poświata (bloom), dryfująca mgła/kurz rozświetlana przez światła, gradient słońca, winieta, ziarno,
 - 4 pory dnia (klawisz **T**: złota godzina, dzień, zmierzch, noc), **L** włącza/wyłącza światło dynamiczne; w ustawieniach licznik FPS, a gdy gra spada poniżej ~40 FPS, sama obniża rozdzielczość renderu (`?noauto` to wyłącza).
+- dźwięk: 3 utwory ambientowe w tle (płynne przejścia), kroki, efekty, szum wiatru/ognia/generatora/radia zależny od odległości; głośności w menu ustawień. API do walki gotowe w `game/audio.js` (`AUD.shot`, `AUD.hit`, `AUD.reload`, `AUD.voice`). Muzyka i efekty wygenerowane AI (Magnific), pliki w `game/assets/audio/`.
+
+### Rynek w Nowym Sączu (prototyp)
+
+`game/index.html?map=rynek` – mapa 80×80 kafli (2 m/kafel) zbudowana z danych OpenStreetMap: ulice, obrysy budynków, ratusz i płyta Rynku, strefy (Rynek, starówka, ulice, zieleń, obrzeża). Kamienice i ratusz to na razie proceduralne, zniszczone bryły (`game/bld.js`), docelowo sprite'y AI na podstawie zdjęć. Konwerter: `python3 tools/osm_to_map.py data/osm/rynek_nowy_sacz.geojson game/maps/rynek.json`. Między mapami przenosi **portal** (niebieski słup światła): na posterunku B-14 prowadzi na Rynek, na Rynku z powrotem. Dane © współtwórcy OpenStreetMap (ODbL), patrz [NOTICE-OSM.md](NOTICE-OSM.md).
 
 ## Struktura
 

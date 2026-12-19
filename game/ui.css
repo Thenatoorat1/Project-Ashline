@@ -158,7 +158,7 @@ svg{width:1em;height:1em;flex:none}
 #acts .mock{color:#7b7268;cursor:not-allowed}#acts .mock svg{color:#6b6259}
 #acts .ico{width:46px;padding:0;justify-content:center}#acts .ico svg{width:24px;height:24px}
 #acts .ico.on{border-color:var(--or);color:var(--or2)}
-#menu{position:absolute;right:0;bottom:calc(100% + 8px);width:290px;padding:10px 12px;display:none;flex-direction:column;gap:7px;font-size:15px}
+#menu{position:absolute;right:14px;bottom:92px;width:290px;padding:10px 12px;display:none;flex-direction:column;gap:7px;font-size:15px}
 #menu.on{display:flex}
 #menu .mh{font-family:var(--hd);letter-spacing:.18em;font-size:13px;color:var(--dim)}
 #menu .mr{display:flex;gap:6px}
@@ -215,3 +215,7 @@ svg{width:1em;height:1em;flex:none}
  #htip .b{font-size:13px;padding:2px 7px}
  #toast{font-size:20px}
 }
+#menu .mh.sub{margin-top:4px;border-top:1px solid #3d3731;padding-top:6px}
+#menu label.sl{display:flex;gap:8px;align-items:center;font-size:14px}
+#menu label.sl span{width:78px;color:var(--dim)}
+#menu label.sl input[type=range]{flex:1;width:auto;height:16px}
