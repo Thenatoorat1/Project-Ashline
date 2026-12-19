@@ -13,7 +13,8 @@ Grywalne demo mapy (posterunek B-14) działa w przeglądarce: [game/index.html](
 - izometryczna mapa 34×34 na **siatce heksagonalnej** (heksy flat-top, w obrocie o 90° widoczne jako pointy-top) z 4 obrotami kamery (każdy obiekt ma 4 widoki: NW, NE, SW, SE),
 - ruch po heksach (A*, 1 AP za heks, ×1,5 w przykucu) z obrysem zasięgu AP,
 - osłony, przykucnięcie i celowanie,
-- łup do zebrania i ekwipunek.
+- łup do zebrania i ekwipunek,
+- dźwięk: 3 utwory ambientowe w tle (płynne przejścia), kroki, efekty, szum wiatru/ognia/generatora/radia zależny od odległości; głośności w menu ustawień. API do walki gotowe w `game/audio.js` (`AUD.shot`, `AUD.hit`, `AUD.reload`, `AUD.voice`). Muzyka i efekty wygenerowane AI (Magnific), pliki w `game/assets/audio/`.
 
 ### Rynek w Nowym Sączu (prototyp)
 
