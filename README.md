@@ -57,3 +57,6 @@ python3 tools/upscale.py sr.onnx 2 tile   game/assets/tex_*.webp  # tekstury bez
 ```
 
 Teren nie jest już cache'owany w rozdzielczości 1×: miękkie maski warstw są w buforze, a tekstury próbkowane są wprost w rozdzielczości ekranu (z DPR), więc przy zoomie zostają ostre. Nowe sprite'y najlepiej generować od razu w wysokiej rozdzielczości (jeden obiekt na obraz).
+
+## v0.10.2: chód wrogów
+Wrogowie mają 8-kierunkowe cykle chodu (Firefly, 4K): `game/assets/enemies/<typ>_walk_<DIR>.webp` – poziomy pasek 7–8 klatek; cięte `python3 tools/walk.py <arkuszA> <arkuszB> <typ>` (A: S,SW,W,NW; B: N,NE,E,SE), metadane w `WALKM` w game.js. Surowe arkusze: `ashline/enemies/raw/walk_*.png`.
