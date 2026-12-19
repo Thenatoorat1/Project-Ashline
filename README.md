@@ -22,6 +22,10 @@ Grywalne demo mapy (posterunek B-14) działa w przeglądarce: [game/index.html](
 
 `game/index.html?map=rynek` – mapa 80×80 kafli (2 m/kafel) zbudowana z danych OpenStreetMap: ulice, obrysy budynków, ratusz i płyta Rynku, strefy (Rynek, starówka, ulice, zieleń, obrzeża). Kamienice i ratusz to na razie proceduralne, zniszczone bryły (`game/bld.js`), docelowo sprite'y AI na podstawie zdjęć. Konwerter: `python3 tools/osm_to_map.py data/osm/rynek_nowy_sacz.geojson game/maps/rynek.json`. Między mapami przenosi **portal** (niebieski słup światła): na posterunku B-14 prowadzi na Rynek, na Rynku z powrotem. Dane © współtwórcy OpenStreetMap (ODbL), patrz [NOTICE-OSM.md](NOTICE-OSM.md).
 
+## Wrogowie (v0.8.0)
+
+Na mapie „Posterunek B-14" stoją trzej bandyci: **Raider Lookout** (strzelec z dystansu), **Raider Gunner** (seria 3 strzałów) i **Raider Psycho** (walka wręcz). Grafiki wygenerowane w Adobe Firefly (GPT Image), 8 kierunków, ciąć je `tools/enemies.py` → `game/assets/enemies/`. Klik na wroga w trybie celowania (1) = strzał (5 AP); „Koniec tury" uruchamia turę wrogów (ruch, strzał, dźwięki `AUD.*`).
+
 ## Struktura
 
 | Katalog | Zawartość |
