@@ -254,3 +254,25 @@ svg{width:1em;height:1em;flex:none}
 #endscr .bt{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
 #endscr button{font:600 15px Oswald,sans-serif;letter-spacing:.14em;padding:10px 20px;color:#ece4d4;background:#2a2620;border:1px solid #6a6158;cursor:pointer}
 #endscr button.pri{background:#b8601f;border-color:#e08a3a}#endscr button:hover{filter:brightness(1.2)}
+
+/* ---- v0.10.1: celowanie w części ciała ---- */
+#aimP{position:absolute;left:104px;top:210px;width:300px;display:none;pointer-events:auto;border-color:#b8601f;z-index:8;padding:10px 12px}
+#aimP.on{display:block}
+#aimP header #aimT{font-family:var(--hd);font-size:18px;letter-spacing:.12em;color:#f0b070}
+#aimP header #aimS{font-size:12px;color:#a89d8c;margin:1px 0 8px}
+#aimP #aimB{display:flex;gap:10px}
+#aimP .sv{width:84px;flex:none}
+#aimP .sil{width:84px;height:105px;display:block}
+#aimP .sil .hp{fill:#2c2824;stroke:#6a6158;stroke-width:1.2;cursor:pointer}
+#aimP .sil .hp text{fill:#d8cdbb;stroke:none;font:600 10px Oswald,sans-serif;pointer-events:none}
+#aimP .sil .hp:hover,#aimP .sil .hp.sel{fill:#6b3318;stroke:#f0a050}
+#aimP .rw{flex:1;display:flex;flex-direction:column;gap:5px}
+#aimP button.ap{display:grid;grid-template-columns:1fr auto;align-items:baseline;text-align:left;padding:5px 8px;background:#201d19;border:1px solid #4d463e;color:#ece4d4;font:500 14px Oswald,sans-serif;cursor:pointer}
+#aimP button.ap b{font-size:17px;color:#e8b53a}
+#aimP button.ap small{grid-column:1/3;font-size:10.5px;color:#9a8f80;font-weight:300;line-height:1.25}
+#aimP button.ap:hover{border-color:#a07040}#aimP button.ap.sel{background:#3a2412;border-color:#f0a050}
+#aimP .ab{display:flex;gap:8px;margin-top:9px}
+#aimP .ab button{flex:1;font:600 14px Oswald,sans-serif;letter-spacing:.1em;padding:8px;background:#2a2620;border:1px solid #6a6158;color:#ece4d4;cursor:pointer}
+#aimP .ab button.go{flex:1.6;background:#b8601f;border-color:#e08a3a}#aimP .ab em{font-style:normal;opacity:.75;font-size:11px;margin-left:4px}
+.etag[data-st]:not([data-st=""])::after{content:attr(data-st);display:block;font:600 10px Oswald,sans-serif;letter-spacing:.08em;color:#e8b53a}
+@media (max-width:980px){#aimP{top:auto;bottom:150px;right:6px;width:260px}#aimP small{display:none}}
