@@ -219,3 +219,10 @@ svg{width:1em;height:1em;flex:none}
 #menu label.sl{display:flex;gap:8px;align-items:center;font-size:14px}
 #menu label.sl span{width:78px;color:var(--dim)}
 #menu label.sl input[type=range]{flex:1;width:auto;height:16px}
+
+/* ---- name tags over enemies ---- */
+.etag{position:absolute;left:0;top:0;width:150px;padding:2px 6px 3px;pointer-events:none;background:linear-gradient(180deg,rgba(40,24,20,.9),rgba(22,13,11,.88));border:1px solid #5a3a33;border-left:3px solid var(--red);box-shadow:0 3px 10px rgba(0,0,0,.6);will-change:transform;display:none;transform-origin:50% 100%}
+.etag .en{font-family:var(--hd);font-size:13px;letter-spacing:.05em;color:#f2e2dc;line-height:1.2}
+.etag .eb{height:5px;margin:3px 0 2px;background:#2d2924;box-shadow:inset 0 0 0 1px rgba(0,0,0,.5)}
+.etag .eb i{display:block;height:100%;width:100%;background:linear-gradient(180deg,#e0634b,var(--red) 60%,#8a2a1c)}
+.etag .ev{font-size:11px;color:#cfb8b0;font-family:var(--mono)}.etag .ev b{font-weight:400;color:#f3e4de}
