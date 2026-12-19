@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Project: Ashline – Demo</title>
 <meta name="claude:search" content="Izometryczna demo mapa taktycznej turowej gry post-apo Project: Ashline. Gracz prowadzi postać Ranger po posterunku B-14 pełnym wraków, worków z piaskiem i bunkra, płaci punktami akcji za ruch i zbiera łup. Ciemna, zakurzona sceneria z padającym popiołem, obrotem kamery i zoomem. Przypomina klasyczne izometryczne RPG w stylu Fallouta.">
-<link rel="stylesheet" href="ui.css?v=0.9.0">
+<link rel="stylesheet" href="ui.css?v=0.10.0">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -52,13 +52,11 @@
     <div class="tt" id="turnTab">TURA 1</div>
     <div class="pn row">
       <svg class="chv l"><use href="#i-chev"/></svg>
-      <div class="ts me" title="Ranger – twój ruch"><img src="assets/ranger_portrait.webp" alt=""><i><b id="tsHp"></b></i></div>
+      <div class="ts me" id="tsMe" title="Ranger – twój ruch"><img src="assets/ranger_portrait.webp" alt=""><i><b id="tsHp"></b></i></div>
       <div class="ts lock" title="Wolne miejsce – wkrótce"><svg><use href="#i-person"/></svg></div>
       <div class="ts lock" title="Wolne miejsce – wkrótce"><svg><use href="#i-person"/></svg></div>
       <div class="sep"></div>
-      <div class="ts foe" title="Wrogowie – jeszcze nie ma ich w grze"><svg><use href="#i-skull"/></svg><em>?</em></div>
-      <div class="ts foe" title="Wrogowie – jeszcze nie ma ich w grze"><svg><use href="#i-skull"/></svg><em>?</em></div>
-      <div class="ts foe" title="Wrogowie – jeszcze nie ma ich w grze"><svg><use href="#i-skull"/></svg><em>?</em></div>
+      <div id="foes" style="display:contents"></div>
       <svg class="chv r"><use href="#i-chev"/></svg>
     </div>
     <div id="inv" class="pn"><h4><svg><use href="#i-bag"/></svg>PLECAK <span id="invN">0/7</span></h4><div class="items" id="items"></div></div>
@@ -79,6 +77,7 @@
       <div class="rl">— LIDER ZWIADOWCÓW —</div>
       <div class="br"><span class="k">HP</span><span class="v" id="hpv">100 / 100</span><div class="seg g" id="hpSeg"></div></div>
       <div class="br"><span class="k">AP</span><span class="v" id="apv">12 / 12</span><div class="seg y" id="apSeg"></div></div>
+      <div class="br"><span class="k">AMO</span><span class="v" id="ammoV"></span><div class="seg y" id="ammoSeg"></div></div>
       <div class="xp"><i id="xpb"></i></div>
     </div>
   </section>
@@ -93,8 +92,8 @@
   <section id="acts" class="pn cut-tl">
     <button id="bEnd" class="end" title="Koniec tury (Enter)"><svg><use href="#i-chev"/></svg><span>KONIEC TURY</span></button>
     <button class="sec mock" title="Czekaj – wkrótce (potrzebna kolejka z wrogami)"><svg><use href="#i-hour"/></svg><span>CZEKAJ</span></button>
-    <button class="sec mock" title="Czujność (overwatch) – wkrótce"><svg><use href="#i-eye"/></svg><span>CZUJNOŚĆ</span></button>
-    <button class="sec mock" title="Przeładuj – wkrótce (brak systemu amunicji)"><svg><use href="#i-ammo"/></svg><span>PRZEŁADUJ</span></button>
+    <button id="bOw" class="sec" title="Czujność (V): strzał w pierwszego wroga w zasięgu podczas jego tury"><svg><use href="#i-eye"/></svg><span>CZUJNOŚĆ</span></button>
+    <button id="bRel" class="sec" title="Przeładuj (R) – 2 AP"><svg><use href="#i-ammo"/></svg><span>PRZEŁADUJ<em id="reloadN"></em></span></button>
     <button id="bSet" class="ico" title="Ustawienia"><svg><use href="#i-gear"/></svg></button>
   </section>
     <div id="menu" class="pn">
@@ -118,13 +117,14 @@
 </div>
 <div id="toast"></div>
 <div id="title"><div class="in"><img src="assets/logo.webp" alt="Project: Ashline">
-  <div class="v" id="ver">DEMO MAPY · v0.9.0</div>
+  <div class="v" id="ver">DEMO MAPY · v0.10.0</div>
   <button id="start">START</button>
   <div class="help">Kliknij / tapnij heks, by iść · przeciągnij, by przesunąć mapę · kółko lub szczypanie = zoom<br>1–6 umiejętności · Q / E obrót kamery · C kucanie · F celowanie · G siatka · Enter koniec tury<br>Podnoś łup (skrzynie, plecak, radio…) — każda akcja kosztuje AP</div>
 </div></div>
-<script src="bld.js?v=0.9.0"></script>
-<script src="audio.js?v=0.9.0"></script>
-<script src="render-gl.js?v=0.9.0"></script>
-<script src="game.js?v=0.9.0"></script>
+<script src="bld.js?v=0.10.0"></script>
+<script src="audio.js?v=0.10.0"></script>
+<script src="render-gl.js?v=0.10.0"></script>
+<script src="mission.js?v=0.10.0"></script>
+<script src="game.js?v=0.10.0"></script>
 </body>
 </html>

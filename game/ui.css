@@ -226,3 +226,31 @@ svg{width:1em;height:1em;flex:none}
 .etag .eb{height:5px;margin:3px 0 2px;background:#2d2924;box-shadow:inset 0 0 0 1px rgba(0,0,0,.5)}
 .etag .eb i{display:block;height:100%;width:100%;background:linear-gradient(180deg,#e0634b,var(--red) 60%,#8a2a1c)}
 .etag .ev{font-size:11px;color:#cfb8b0;font-family:var(--mono)}.etag .ev b{font-weight:400;color:#f3e4de}
+
+/* ---- v0.10.0: panel wrogów w kolejce tur, amunicja, ekran końca misji ---- */
+.ts.foe{cursor:default}
+.ts.foe.act{border-color:#e0664a;box-shadow:0 0 0 1px #000,0 0 14px rgba(224,102,74,.7)}
+.ts.foe i{position:absolute;left:3px;right:3px;bottom:3px;height:5px;background:#111;display:block}
+.ts.foe i b{display:block;height:100%;background:#c0452f}
+.ts.foe::after{display:none}
+.ts.foe.dead{opacity:.35;filter:grayscale(1)}.ts.foe.dead i b{width:0!important}
+.ts.me.dim{opacity:.55}
+#acts .sec.on{color:#a7e06a;border-color:#7fc048}#acts .sec.na{opacity:.5}
+#acts .sec em{font-style:normal;font-size:11px;opacity:.8;margin-left:4px}
+#endscr{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 40%,rgba(10,8,6,.7),rgba(0,0,0,.92));opacity:0;transition:opacity .5s;pointer-events:none}
+#endscr.on{opacity:1;pointer-events:auto}
+#endscr .box{width:min(520px,92vw);padding:28px 32px 26px;background:linear-gradient(#232019,#16140f);border:1px solid #5b534a;box-shadow:0 0 0 1px #000,0 12px 60px #000;text-align:center;font-family:Oswald,sans-serif;color:#ece4d4}
+#endscr .kick{letter-spacing:.3em;font-size:12px;color:#9a8f80}
+#endscr h1{margin:6px 0 4px;font-size:44px;letter-spacing:.12em;font-weight:700}
+#endscr.win h1{color:#a7e06a;text-shadow:0 0 24px rgba(127,192,72,.4)}#endscr.lose h1{color:#d2573e;text-shadow:0 0 24px rgba(200,60,40,.4)}
+#endscr .sub{margin:0 0 14px;color:#b5aa99;font-weight:300;letter-spacing:.04em}
+#endscr .rank{display:flex;justify-content:center;align-items:baseline;gap:10px;margin-bottom:10px}#endscr .rank span{letter-spacing:.25em;font-size:12px;color:#9a8f80}#endscr .rank b{font-size:52px;color:#e8b53a}
+#endscr ul.eo{list-style:none;margin:0 auto 12px;padding:0;text-align:left;display:table}
+#endscr ul.eo li{display:flex;align-items:center;gap:8px;padding:2px 0;letter-spacing:.06em}
+#endscr ul.eo i{width:11px;height:11px;border:1.5px solid #8a8072;display:inline-block}
+#endscr ul.eo li.done i{background:#7fc048;border-color:#7fc048}#endscr ul.eo li.fail i{background:#a3483a;border-color:#a3483a}
+#endscr dl{display:grid;grid-template-columns:1fr auto;gap:3px 18px;margin:0 0 18px;padding:10px 4px;border-top:1px solid #3a352e;border-bottom:1px solid #3a352e;text-align:left}
+#endscr dt{color:#9a8f80;letter-spacing:.08em}#endscr dd{margin:0;text-align:right;font-weight:600}
+#endscr .bt{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+#endscr button{font:600 15px Oswald,sans-serif;letter-spacing:.14em;padding:10px 20px;color:#ece4d4;background:#2a2620;border:1px solid #6a6158;cursor:pointer}
+#endscr button.pri{background:#b8601f;border-color:#e08a3a}#endscr button:hover{filter:brightness(1.2)}

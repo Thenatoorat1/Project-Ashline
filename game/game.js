@@ -1,6 +1,6 @@
 {
 'use strict';
-const VERSION='0.9.0';
+const VERSION='0.10.0';
 const MAPNAME=new URLSearchParams(location.search).get('map');
 // map=rynek: Rynek w Nowym Sączu zbudowany z danych OpenStreetMap (tools/osm_to_map.py -> maps/rynek.json)
 const RM=MAPNAME==='rynek'?(()=>{const x=new XMLHttpRequest();x.open('GET','maps/rynek.json?v='+VERSION,false);x.send();return JSON.parse(x.responseText);})():null;
@@ -159,7 +159,7 @@ for(let t=0;t<260;t++){
 }
 }
 const START=RM?cellAtWorld(RM.start[0]+.5,RM.start[1]+.5):cellAtWorld(12.5,18.5);
-const hero={med:0,xp:0,wdir:'SE',dist:0,poly:[],pi:0,c:START,fx:cells[START].x,fy:cells[START].y,path:[],face:1,pose:'idle',crouch:false,aim:false,weapon:'rifle',shoot:null,hp:100,ap:12,apMax:12,bob:0,moving:false};
+const hero={med:0,xp:0,wdir:'SE',dist:0,poly:[],pi:0,c:START,fx:cells[START].x,fy:cells[START].y,path:[],face:1,pose:'idle',crouch:false,aim:false,weapon:'rifle',ammo:{rifle:6,pistol:10,shotgun:4},res:{rifle:12,pistol:20,shotgun:8},ow:false,shoot:null,hp:100,ap:12,apMax:12,bob:0,moving:false};
 // ---------- portal między mapami ----------
 // Demo B-14 <-> Rynek w Nowym Sączu. Wejście na heks portalu przenosi na drugą mapę (przeładowanie strony z ?map=).
 const PORTAL=(()=>{const tx=RM?RM.start[0]-4:21, ty=RM?RM.start[1]-4:21;let best=-1,bd=1e9;
@@ -412,6 +412,7 @@ function enemyAtScreen(wx,wy){let best=null,bd=-1e9;
 const clampN=(v,a,b)=>Math.max(a,Math.min(b,v));
 const rndI=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
 function enemyCover(e){let best=0;for(const n of nbrs(e.c)){const o=cells[n].occ;if(o<0)continue;const ob=objs[o];if(!ob.cover||ob.gone)continue;best=Math.max(best,ob.cover===2?50:25);}return best;}
+const MAG={rifle:6,pistol:10,shotgun:4};
 const WPN={rifle:{pl:'Karabin snajperski',ap:5,range:10,dmg:[20,32],snd:'rifle',fall:3.5},pistol:{pl:'Pistolet',ap:3,range:6,dmg:[11,17],snd:'pistol',fall:3},shotgun:{pl:'Strzelba',ap:5,range:4,dmg:[26,40],snd:'shotgun',fall:9}};
 const WORDER=['rifle','pistol','shotgun'];
 function cycleWeapon(){if(hero.moving||eTurn)return;hero.weapon=WORDER[(WORDER.indexOf(hero.weapon)+1)%3];const W=WPN[hero.weapon];toast(W.pl.toUpperCase());log(`Broń: ${W.pl} (${W.ap} AP, zasięg ${W.range}, obrażenia ${W.dmg[0]}–${W.dmg[1]}).`);AUD.sfx('click');hud();}
@@ -419,30 +420,49 @@ function chanceToHit(d,cov,fall){return clampN(Math.round(92-(fall||3.5)*Math.ma
 function heroDirTo(tx,ty){const a=worldScreen(hero.fx,hero.fy),b=worldScreen(tx,ty);const ang=Math.atan2((b[1]-a[1])*2,b[0]-a[0]);return WDIRS[((Math.round(ang/(Math.PI/4))%8)+8)%8];}
 function tracer(ax,ay,bx,by,hit,hex){FX.push({a:[ax,ay],b:[bx,by],t:hex?.3:.16,hit,hex});}
 function alertAll(){for(const e of ENEMIES)if(e.alive&&hexDist(e.c,hero.c)<=22)e.alert=true;}
-function killEnemy(e){e.alive=false;e.dieT=0;ENCELL.delete(e.c);e.el.style.display='none';AUD.voice('death');gainXp(40);
+function killEnemy(e){e.alive=false;e.dieT=0;STAT.kills++;ENCELL.delete(e.c);e.el.style.display='none';AUD.voice('death');gainXp(40);dropLoot(e);
  const left=ENEMIES.filter(x=>x.alive).length;log(`${ETYPES[e.t].pl} nie żyje.`);
  if(!left){toast('WSZYSCY WROGOWIE POKONANI');log('Posterunek oczyszczony z bandytów.');}hud();}
-function playerShoot(e){
- if(!e.alive||eTurn||lost||hero.moving)return;
- const W=WPN[hero.weapon],d=hexDist(hero.c,e.c);
- if(d>W.range){toast('ZA DALEKO');log(`Cel poza zasięgiem (${W.range} heksów, ${W.pl}).`);return;}
- if(hero.ap<W.ap){toast('ZA MAŁO AP');log(`${W.pl}: strzał kosztuje ${W.ap} AP.`);return;}
- hero.ap-=W.ap;
+function dropLoot(e){const r=Math.random();const ws=['rifle','pistol','shotgun'],w=ws[rndI(0,2)],n=w==='pistol'?rndI(4,8):rndI(2,5);
+ if(r<.75){hero.res[w]+=n;log(`Z ${ETYPES[e.t].pl} zdobywasz amunicję: ${WPN[w].pl} +${n}.`);}
+ if(Math.random()<.35){hero.med++;log('Znajdujesz bandaż.');}}
+function playerShoot(e,ow){
+ if(!e.alive||lost||(!ow&&(eTurn||hero.moving)))return false;
+ const w=hero.weapon,W=WPN[w],d=hexDist(hero.c,e.c);
+ if(d>W.range){if(!ow){toast('ZA DALEKO');log(`Cel poza zasięgiem (${W.range} heksów, ${W.pl}).`);}return false;}
+ if(hero.ammo[w]<=0){if(!ow){toast('PUSTY MAGAZYNEK');log(`${W.pl}: brak amunicji w magazynku – przeładuj (R, 2 AP).`);}return false;}
+ if(!ow){if(hero.ap<W.ap){toast('ZA MAŁO AP');log(`${W.pl}: strzał kosztuje ${W.ap} AP.`);return false;}hero.ap-=W.ap;}
+ hero.ammo[w]--;STAT.shots++;
  const a=worldScreen(hero.fx,hero.fy),b=worldScreen(e.fx,e.fy);hero.face=b[0]>=a[0]?1:-1;
- hero.wdir=heroDirTo(e.fx,e.fy);hero.shoot={t:0,w:hero.weapon,st:(hero.crouch||coverNear(hero.c))?'crouch':'stand',dir:hero.wdir};
+ hero.wdir=heroDirTo(e.fx,e.fy);hero.shoot={t:0,w,st:(hero.crouch||coverNear(hero.c))?'crouch':'stand',dir:hero.wdir};
  hero.aim=true;hero.aimT=1.1;alertAll();
- const ch=chanceToHit(d,enemyCover(e),W.fall),hit=Math.random()*100<ch;
+ const ch=chanceToHit(d,enemyCover(e),W.fall)-(ow?10:0),hit=Math.random()*100<ch;
  AUD.shot(W.snd);tracer(hero.fx,hero.fy,e.fx,e.fy,hit);
  setTimeout(()=>{
-  if(hit){let dmg=rndI(W.dmg[0],W.dmg[1]);const crit=Math.random()<.12;if(crit)dmg=Math.round(dmg*1.5);
+  if(hit&&e.alive){STAT.hits++;let dmg=rndI(W.dmg[0],W.dmg[1]);const crit=Math.random()<.12;if(crit){dmg=Math.round(dmg*1.5);STAT.crits++;}
    e.hp-=dmg;e.flash=.25;AUD.hit('flesh');if(e.hp>0)AUD.voice('pain');
-   toast((crit?'KRYT! ':'')+'−'+dmg+' HP');log(`Trafiasz: ${ETYPES[e.t].pl} −${dmg} HP${crit?' (trafienie krytyczne)':''}.`);eHud(e);if(e.hp<=0)killEnemy(e);}
-  else{AUD.hit('metal');toast('PUDŁO');log(`Pudło (${ch}% szans).`);}
+   toast((ow?'CZUJNOŚĆ! ':'')+(crit?'KRYT! ':'')+'−'+dmg+' HP');log(`${ow?'Czujność: t':'T'}rafiasz: ${ETYPES[e.t].pl} −${dmg} HP${crit?' (trafienie krytyczne)':''}.`);eHud(e);if(e.hp<=0)killEnemy(e);}
+  else if(!hit){AUD.hit('metal');toast(ow?'CZUJNOŚĆ: PUDŁO':'PUDŁO');log(`Pudło (${ch}% szans).`);}
   hud();},140);
- hud();}
+ hud();return true;}
+function reload(){
+ if(eTurn||lost||hero.moving)return;const w=hero.weapon,W=WPN[w];
+ if(hero.ammo[w]>=MAG[w]){toast('MAGAZYNEK PEŁNY');return;}
+ if(hero.res[w]<=0){toast('BRAK AMUNICJI');log(`${W.pl}: nie masz zapasowej amunicji – szukaj jej przy pokonanych wrogach.`);return;}
+ if(hero.ap<2){toast('ZA MAŁO AP');log('Przeładowanie kosztuje 2 AP.');return;}
+ hero.ap-=2;const n=Math.min(MAG[w]-hero.ammo[w],hero.res[w]);hero.ammo[w]+=n;hero.res[w]-=n;STAT.reloads++;
+ AUD.reload(w==='pistol'?'pistol':'rifle');toast('PRZEŁADOWANO');log(`${W.pl}: przeładowano (+${n}, zapas ${hero.res[w]}).`);hud();}
+function overwatch(){
+ if(eTurn||lost||hero.moving)return;const w=hero.weapon,W=WPN[w];
+ if(hero.ow){hero.ow=false;toast('CZUJNOŚĆ WYŁĄCZONA');hud();return;}
+ if(hero.ap<W.ap){toast('ZA MAŁO AP');log(`Czujność wymaga ${W.ap} AP (jeden strzał na turę wroga).`);return;}
+ if(hero.ammo[w]<=0){toast('PUSTY MAGAZYNEK');return;}
+ hero.ow=true;hero.aim=false;toast('CZUJNOŚĆ');log(`Czujność: ${W.pl} strzeli w pierwszego wroga w zasięgu ${W.range} (−10% szansy). Pozostałe AP przepadną po zakończeniu tury.`);hud();}
+function owTrigger(e){if(!hero.ow||!e.alive||lost)return;const W=WPN[hero.weapon];if(hexDist(hero.c,e.c)>W.range)return;
+ hero.ow=false;STAT.ow++;playerShoot(e,true);}
 function chaikin(p){const q=[p[0]];for(let i=0;i<p.length-1;i++){const[a,b]=p[i],[c,d]=p[i+1];if(i>0)q.push([a*.75+c*.25,b*.75+d*.25]);if(i<p.length-2)q.push([a*.25+c*.75,b*.25+d*.75]);}q.push(p[p.length-1]);return q;}
 function startEnemyTurn(){eTurn={q:ENEMIES.filter(e=>e.alive),i:0,wait:.3,cur:null,act:0};toast('TURA WROGA');log('Tura wroga…');hud();}
-function endEnemyTurn(){if(lost)return;turn++;hero.ap=hero.apMax;log(`Tura ${turn}. AP odnowione.`);toast('TURA '+turn);hud();}
+function endEnemyTurn(){if(lost)return;turn++;hero.ap=hero.apMax;hero.ow=false;log(`Tura ${turn}. AP odnowione.`);toast('TURA '+turn);hud();}
 function enemyDecide(e,E){
  const T=ETYPES[e.t];
  if(!e.alert&&hexDist(e.c,hero.c)>14){E.cur=null;E.wait=.05;return;}
@@ -471,13 +491,14 @@ function enemyAct(e,E){
  const T=ETYPES[e.t],d=hexDist(e.c,hero.c);
  e.ang=Math.atan2(hero.fy-e.fy,hero.fx-e.fx);
  E.act=.5;
+ owTrigger(e);
  if(d>T.range)return;
  const cv=coverAt(hero.c),pct=cv?cv.pct:0;
- const shoot=(k)=>{if(lost)return;
+ const shoot=(k)=>{if(lost||!e.alive)return;
   const ch=clampN(Math.round((T.range===1?88:80)-3*Math.max(0,d-1)-pct*(T.range===1?.4:.65)),10,92),hit=Math.random()*100<ch;
   e.ang=Math.atan2(hero.fy-e.fy,hero.fx-e.fx);
   if(T.gun){AUD.shot(T.gun);tracer(e.fx,e.fy,hero.fx,hero.fy,hit,T.gun==='hex');}else{AUD.voice('yell');AUD.hit('metal');}
-  if(hit){const dmg=rndI(T.dmg[0],T.dmg[1]);hero.hp=Math.max(0,hero.hp-dmg);AUD.hit('flesh');if(k===0||!T.gun)AUD.voice('pain');
+  if(hit){const dmg=rndI(T.dmg[0],T.dmg[1]);hero.hp=Math.max(0,hero.hp-dmg);STAT.taken+=dmg;AUD.hit('flesh');if(k===0||!T.gun)AUD.voice('pain');
    toast(`−${dmg} HP (${T.pl})`);log(`${T.pl} trafia: −${dmg} HP.`);hud();
    if(hero.hp<=0){lost=true;toast('PORAŻKA');log('Ranger padła. Odśwież stronę (F5), by spróbować ponownie.');AUD.voice('death');}}
   else log(`${T.pl} pudłuje.`);};
@@ -557,11 +578,15 @@ function hud(){
  const hp=hero.hp, ap=hero.ap;
  set('hpv',`${hp} / 100`);set('apv',`${ap} / ${hero.apMax}`);
  set('hpSeg',segs(10,Math.ceil(hp/10)));set('apSeg',segs(hero.apMax,ap,preview));
- set('tagHp',segs(10,Math.ceil(hp/10)));set('tagHpv',`${hp}/100`);set('tagApv',`${ap}/${hero.apMax}`);
+ set('tagHp',segs(10,Math.ceil(hp/10)));set('tagHpv',`${hp}/100`);set('tagApv',`${ap}/${hero.apMax}`+(hero.ow?' ◉':''));
  set('ppHp',hp+'%','style.width');set('tsHp',hp+'%','style.width');
  set('lvl','Poz. '+(1+Math.floor(hero.xp/100)));set('xpb',(hero.xp%100)+'%','style.width');
  set('turnTab','TURA '+turn);
  set('objList',objectives());
+ set('foes',MISSION.foesHtml());$('tsMe').classList.toggle('dim',!!eTurn);
+ {const w=hero.weapon;set('ammoV',`${hero.ammo[w]}/${MAG[w]} +${hero.res[w]}`);set('ammoSeg',segs(MAG[w],hero.ammo[w]));
+  set('reloadN',`${hero.ammo[w]}/${MAG[w]}`);$('bOw').classList.toggle('on',hero.ow);$('bRel').classList.toggle('na',hero.ammo[w]>=MAG[w]||hero.res[w]<=0);}
+ MISSION.check();
  set('invN',`${inv.length}/${LOOT_TOTAL}`);
  let ih='';for(let i=0;i<LOOT_TOTAL;i++){const n=inv[i];ih+=n?`<div class="it" title="${LOOTTXT[n]||n}"><img src="assets/props/${n}_NW.webp?v=${VERSION}" alt=""></div>`:'<div class="it e"></div>';}set('items',ih);
  // skill bar
@@ -583,8 +608,8 @@ const ICO=n=>`<svg><use href="#i-${n}"/></svg>`;
 let tipAt=null;
 function setTip(){
  const e=$('htip'); let h='';
- if(hoverEn&&hoverEn.alive){const d=hexDist(hero.c,hoverEn.c),ch=chanceToHit(d,enemyCover(hoverEn)),far=d>10,low=hero.ap<5;
-  h=`<div class="b${far||low?' bad':''}">${far?'ZA DALEKO':low?'ZA MAŁO AP':'STRZAŁ'}<span class="n">5 AP</span></div><div class="b s"><small>${ETYPES[hoverEn.t].pl} · szansa ${ch}%</small></div>`;
+ if(hoverEn&&hoverEn.alive){const d=hexDist(hero.c,hoverEn.c),ch=chanceToHit(d,enemyCover(hoverEn)),far=d>WPN[hero.weapon].range,low=hero.ap<WPN[hero.weapon].ap;
+  h=`<div class="b${far||low?' bad':''}">${far?'ZA DALEKO':low?'ZA MAŁO AP':'STRZAŁ'}<span class="n">${WPN[hero.weapon].ap} AP</span></div><div class="b s"><small>${ETYPES[hoverEn.t].pl} · szansa ${ch}%</small></div>`;
   set('htip',h);e.style.display='flex';tipAt=[hoverEn.fx,hoverEn.fy];return;}
  const o=hoverObj>=0?objs[hoverObj]:null;
  if(o&&o.loot)h+=`<div class="b">${ICO('bag')}PODNIEŚ<span class="n">1 AP</span></div><div class="b s"><small>${o.pl}</small></div>`;
@@ -653,9 +678,9 @@ function pickup(i){const o=objs[i];
  if(hero.ap<1){toast('ZA MAŁO AP');return;}
  AUD.sfx('loot');hero.ap-=1;dropShadowChunks(o);o.gone=true;for(const c of o.cells)cells[c].occ=-1;
  inv.push(o.name);if(o.name==='backpack')hero.med+=2;gainXp(20);log(`Znaleziono: ${LOOTTXT[o.name]} (−1 AP)`);toast('+ '+LOOTTXT[o.name].toUpperCase());hoverObj=-1;setTip();hud();
- if(inv.length===LOOT_TOTAL)setTimeout(()=>{toast('TEREN PRZESZUKANY');log('Cały łup zebrany. Demo zaliczone!');},900);
+ if(inv.length===LOOT_TOTAL)setTimeout(()=>{toast('TEREN PRZESZUKANY');log('Cały łup zebrany.');},900);
 }
-function endTurn(){if(eTurn||lost||hero.moving)return;AUD.sfx('turn');if(ENEMIES.some(e=>e.alive))startEnemyTurn();else endEnemyTurn();}
+function endTurn(){if(eTurn||lost||hero.moving)return;if(hero.ow)hero.ap=0;AUD.sfx('turn');if(ENEMIES.some(e=>e.alive))startEnemyTurn();else endEnemyTurn();}
 function rotate(d){const cx=hero.fx,cy=hero.fy;rot=(rot+d+4)%4;buildGround();centerOn(cx,cy);hoverPath=null;hoverPoly=null;setTip();}
 function setCrouch(v){hero.crouch=v;hud();}
 addEventListener('keydown',e=>{
@@ -669,6 +694,8 @@ addEventListener('keydown',e=>{
  else if(k===' '){centerOn(hero.fx,hero.fy);e.preventDefault();}
  else if(k==='enter')endTurn();
  else if(k==='x')cycleWeapon();
+ else if(k==='r')reload();
+ else if(k==='v')overwatch();
  else if(k==='t'){setEnv(envI+1);toast(ENVS[envI].pl);}
  else if(k==='l'){lightOn=!lightOn;$('oLit').checked=lightOn;localStorage.setItem('ash_lit',lightOn?1:0);toast(lightOn?'ŚWIATŁO DYNAMICZNE':'BEZ OŚWIETLENIA');}
  const s=30/cam.z; if(k==='arrowleft'||k==='a')cam.x-=s; if(k==='arrowright'||k==='d')cam.x+=s; if(k==='arrowup'||k==='w')cam.y-=s; if(k==='arrowdown'||k==='s')cam.y+=s;
@@ -683,7 +710,7 @@ document.addEventListener('pointerdown',e=>{if(e.target.closest&&e.target.closes
 for(const ch of ['master','music','sfx','amb']){const el=$('v_'+ch);el.value=Math.round(AUD.state[ch]*100);el.oninput=()=>AUD.setVol(ch,el.value/100);}
 $('oMute').checked=AUD.state.mute;$('oMute').onchange=e=>AUD.setMute(e.target.checked);
 $('bCenter').onclick=()=>centerOn(hero.fx,hero.fy);
-$('bEnd').onclick=endTurn;
+$('bEnd').onclick=endTurn;$('bRel').onclick=reload;$('bOw').onclick=overwatch;
 
 // ---------- particles (falling ash) ----------
 const ash=[];for(let i=0;i<120;i++)ash.push({x:Math.random(),y:Math.random(),s:.3+Math.random()*1.2,v:.008+Math.random()*.02,w:Math.random()*6});
@@ -943,7 +970,8 @@ $('oFx').checked=fxOn;$('oFx').onchange=e=>{fxOn=e.target.checked;localStorage.s
 
 // ---------- boot ----------
 function ready(){return loaded>=toLoad;}
-window.__a={ENEMIES,get occ(){return heroOcc.map(o=>o.name)},setEnv:i=>setEnv(i),rotate,get fps(){return fps},get cpuMs(){return cpuMs},get calls(){return R.drawCalls},useSkill,setHover,click,get hoverPath(){return hoverPath},cam,hero,objs,cells,findPath,hexDist,nbrs,get rot(){return rot},get inv(){return inv},scr:(x,y)=>{const[s,t]=worldScreen(x,y);return[(s-cam.x)*cam.z+W/2,(t-cam.y)*cam.z+H/2]}};
+MISSION.G={get hero(){return hero},get ENEMIES(){return ENEMIES},ETYPES,get eTurn(){return eTurn},get lost(){return lost},get turn(){return turn},get inv(){return inv},LOOT_TOTAL,get sawCheckpoint(){return sawCheckpoint},get trapHit(){return trapHit}};
+window.__a={reload,overwatch,endTurn,killEnemy,playerShoot,STAT,get turn(){return turn},get lost(){return lost},set lost(v){lost=v},hud,get eTurn(){return eTurn},get sawCheckpoint(){return sawCheckpoint},set sawCheckpoint(v){sawCheckpoint=v},LOOT_TOTAL,ENEMIES,get occ(){return heroOcc.map(o=>o.name)},setEnv:i=>setEnv(i),rotate,get fps(){return fps},get cpuMs(){return cpuMs},get calls(){return R.drawCalls},useSkill,setHover,click,get hoverPath(){return hoverPath},cam,hero,objs,cells,findPath,hexDist,nbrs,get rot(){return rot},get inv(){return inv},scr:(x,y)=>{const[s,t]=worldScreen(x,y);return[(s-cam.x)*cam.z+W/2,(t-cam.y)*cam.z+H/2]}};
 const startBtn=$('start');startBtn.textContent='ŁADOWANIE…';
 if(!R){startBtn.textContent='BRAK WEBGL2';startBtn.disabled=true;$('title').querySelector('.help').textContent='Ta przeglądarka nie obsługuje WebGL2 – uruchom grę w aktualnym Chrome, Edge, Firefoksie lub Safari.';throw new Error('WebGL2 unavailable');}
 cv.addEventListener('webglcontextlost',e=>{e.preventDefault();setTimeout(()=>location.reload(),300);});
