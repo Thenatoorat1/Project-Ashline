@@ -1,6 +1,6 @@
 {
 'use strict';
-const VERSION='0.6.3';
+const VERSION='0.6.4';
 const MAPNAME=new URLSearchParams(location.search).get('map');
 // map=rynek: Rynek w Nowym Sączu zbudowany z danych OpenStreetMap (tools/osm_to_map.py -> maps/rynek.json)
 const RM=MAPNAME==='rynek'?(()=>{const x=new XMLHttpRequest();x.open('GET','maps/rynek.json?v='+VERSION,false);x.send();return JSON.parse(x.responseText);})():null;
@@ -162,7 +162,7 @@ const PORTAL=(()=>{const tx=RM?RM.start[0]-4:21, ty=RM?RM.start[1]-4:21;let best
  for(let i=0;i<cells.length;i++){const c=cells[i];if(c.occ>=0||i===START||RM&&c.g===3)continue;const d=Math.hypot(c.x-tx,c.y-ty);if(d<bd){bd=d;best=i;}}
  return best<0?null:{c:best,to:RM?null:'rynek',name:RM?'Portal: Posterunek B-14':'Portal: Rynek, Nowy Sącz'};})();
 let portalGo=false;
-function checkPortal(){if(!PORTAL||portalGo||hero.c!==PORTAL.c)return;portalGo=true;toast(PORTAL.name.replace('Portal: ','PRZENOSZENIE: '));log('Wchodzisz w portal…');
+function checkPortal(){if(!PORTAL||portalGo||hero.c!==PORTAL.c)return;portalGo=true;AUD.sfx('turn');toast(PORTAL.name.replace('Portal: ','PRZENOSZENIE: '));log('Wchodzisz w portal…');
  $('title')||0;document.body.style.transition='opacity .6s';document.body.style.opacity=0;
  setTimeout(()=>{location.href=location.pathname+(PORTAL.to?'?map='+PORTAL.to:'');},650);}
 function drawPortal(){if(!PORTAL)return;const c=cells[PORTAL.c],[s,t]=worldScreen(c.x,c.y),k=.5+.5*Math.sin(T*2.4);
@@ -399,7 +399,7 @@ function useSkill(i){const k=SK[i];
  if(k.mock){toast('WKRÓTCE');log(`${k.nm}: jeszcze niedostępne.`);return;}
  if(k.id==='aim'){sel=sel==='aim'?'move':'aim';hero.aim=sel==='aim';}
  else if(k.id==='move'){sel='move';hero.aim=false;}
- else if(k.id==='crouch'){hero.crouch=!hero.crouch;log(hero.crouch?'Kucasz: ruch ×1,5 AP, osłona +25%.':'Wstajesz.');}
+ else if(k.id==='crouch'){AUD.sfx('crouch');hero.crouch=!hero.crouch;log(hero.crouch?'Kucasz: ruch ×1,5 AP, osłona +25%.':'Wstajesz.');}
  else if(k.id==='med'){
   if(hero.med<1){toast('BRAK BANDAŻY');log('Nie masz bandaży – poszukaj porzuconego plecaka.');}
   else if(hero.hp>=100){toast('PEŁNE HP');}
@@ -508,11 +508,11 @@ function click(){
 }
 function pickup(i){const o=objs[i];
  if(hero.ap<1){toast('ZA MAŁO AP');return;}
- hero.ap-=1;dropShadowChunks(o);o.gone=true;for(const c of o.cells)cells[c].occ=-1;
+ AUD.sfx('loot');hero.ap-=1;dropShadowChunks(o);o.gone=true;for(const c of o.cells)cells[c].occ=-1;
  inv.push(o.name);if(o.name==='backpack')hero.med+=2;gainXp(20);log(`Znaleziono: ${LOOTTXT[o.name]} (−1 AP)`);toast('+ '+LOOTTXT[o.name].toUpperCase());hoverObj=-1;setTip();hud();
  if(inv.length===LOOT_TOTAL)setTimeout(()=>{toast('TEREN PRZESZUKANY');log('Cały łup zebrany. Demo zaliczone!');},900);
 }
-function endTurn(){turn++;hero.ap=hero.apMax;log(`Tura ${turn}. AP odnowione.`);toast('TURA '+turn);hud();}
+function endTurn(){AUD.sfx('turn');turn++;hero.ap=hero.apMax;log(`Tura ${turn}. AP odnowione.`);toast('TURA '+turn);hud();}
 function rotate(d){const cx=hero.fx,cy=hero.fy;rot=(rot+d+4)%4;buildGround();centerOn(cx,cy);hoverPath=null;hoverPoly=null;setTip();}
 function setCrouch(v){hero.crouch=v;hud();}
 addEventListener('keydown',e=>{
@@ -531,6 +531,11 @@ $('bRotL').onclick=()=>rotate(-1);$('bRotR').onclick=()=>rotate(1);
 $('bSet').onclick=()=>{$('menu').classList.toggle('on');$('bSet').classList.toggle('on');};
 $('oGrid').onchange=e=>{showGrid=e.target.checked;};$('oCov').onchange=e=>{showCov=e.target.checked;};$('oAsh').onchange=e=>{showAsh=e.target.checked;};
 $('verTxt').textContent='DEMO v'+VERSION;
+// ---- audio: unlock on first gesture, mixer in settings menu, UI click sound ----
+for(const ev of ['pointerdown','keydown'])addEventListener(ev,()=>AUD.unlock(),{once:false,passive:true});
+document.addEventListener('pointerdown',e=>{if(e.target.closest&&e.target.closest('button'))AUD.sfx('click');},true);
+for(const ch of ['master','music','sfx','amb']){const el=$('v_'+ch);el.value=Math.round(AUD.state[ch]*100);el.oninput=()=>AUD.setVol(ch,el.value/100);}
+$('oMute').checked=AUD.state.mute;$('oMute').onchange=e=>AUD.setMute(e.target.checked);
 $('bCenter').onclick=()=>centerOn(hero.fx,hero.fy);
 $('bEnd').onclick=endTurn;
 
@@ -573,11 +578,11 @@ function step(dt){
   const sp=(hero.crouch?2.0:3.3)*dt; let left=sp;
   while(left>0&&hero.pi<hero.poly.length){const[tx,ty]=hero.poly[hero.pi];const dx=tx-hero.fx,dy=ty-hero.fy,d=Math.hypot(dx,dy);
    if(d<=left){hero.fx=tx;hero.fy=ty;left-=d;hero.pi++;}else{hero.fx+=dx/d*left;hero.fy+=dy/d*left;left=0;}}
-  hero.dist+=sp-left;
+  hero.dist+=sp-left;AUD.stepDist(sp-left,hero.crouch);
   // enter cells along the way (path order), traps stop the walk
   while(hero.path.length){const nc=hero.path[0];if(Math.hypot(cells[nc].x-hero.fx,cells[nc].y-hero.fy)>0.55&&hero.pi<hero.poly.length)break;
    hero.c=nc;hero.path.shift();
-   const o=cells[nc].occ; if(o>=0&&objs[o].trap&&!objs[o].sprung){objs[o].sprung=true;hero.hp=Math.max(1,hero.hp-15);hero.path=[];hero.poly=[[cells[nc].x,cells[nc].y]];hero.pi=0;toast('SIDŁA! −15 HP');log('Wdepnęłaś w sidła. −15 HP.');trapHit=true;hud();}
+   const o=cells[nc].occ; if(o>=0&&objs[o].trap&&!objs[o].sprung){objs[o].sprung=true;hero.hp=Math.max(1,hero.hp-15);hero.path=[];hero.poly=[[cells[nc].x,cells[nc].y]];hero.pi=0;AUD.hit('flesh');AUD.voice('pain');toast('SIDŁA! −15 HP');log('Wdepnęłaś w sidła. −15 HP.');trapHit=true;hud();}
    checkCheckpoint();checkPortal();}
   // facing: heading towards a point ~0.9 units ahead on the polyline, with hysteresis so the 8-way sprite doesn't flicker
   const ah=aheadPoint(1.4); const a=worldScreen(hero.fx,hero.fy),bb=worldScreen(ah[0],ah[1]); const sdx=bb[0]-a[0], sdy=(bb[1]-a[1])*2;
@@ -592,6 +597,7 @@ function step(dt){
   // camera follow softly
   const[sx,sy]=worldScreen(hero.fx,hero.fy);cam.x+=(sx-cam.x)*Math.min(1,dt*2.5);cam.y+=(sy-cam.y)*Math.min(1,dt*2.5);
  }
+ AUD.update(dt,hero.fx,hero.fy,objs);
  for(const p of ash){p.y+=p.v*dt*6;p.x+=Math.sin(T*.6+p.w)*0.0006;if(p.y>1){p.y=0;p.x=Math.random();}}
 }
 // hex outline around a world point, projected through the current camera rotation
