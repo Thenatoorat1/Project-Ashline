@@ -4,50 +4,29 @@
 (function(){
 const $=id=>document.getElementById(id);
 // ---------- ikony (SVG, brudny post-apo; viewBox = proporcje przedmiotu) ----------
-const C={m:'#8a8478',d:'#3a362f',dd:'#211f1b',w:'#7a5a3a',w2:'#5a4028',o:'#6b7048',o2:'#4d5233',r:'#a4562e',b:'#c29a45',g:'#5f7a4a',k:'#b8b0a0',red:'#9a3a2a'};
-const S=(vb,body)=>`<svg viewBox="0 0 ${vb}" preserveAspectRatio="xMidYMid meet">${body}</svg>`;
-const ICO={
- rifle:S('200 80',`<path d="M4 38l40-6 22 4 4 14-28 8-20 6z" fill="${C.w}"/><path d="M62 30h92v10H62z" fill="${C.dd}"/><path d="M66 32h80v3H66z" fill="${C.m}"/><path d="M150 33h46v5h-46z" fill="${C.d}"/><rect x="192" y="31" width="6" height="9" fill="${C.m}"/><rect x="80" y="16" width="52" height="11" rx="4" fill="${C.d}"/><rect x="84" y="19" width="12" height="5" fill="#5b7a8a"/><rect x="118" y="19" width="12" height="5" fill="#5b7a8a"/><path d="M96 40h20v20l-6 4h-10z" fill="${C.dd}"/><path d="M62 40h36v6H62z" fill="${C.w2}"/>`),
- shotgun:S('200 80',`<path d="M4 36l46-8 22 4 4 14-30 8-22 4z" fill="${C.w}"/><path d="M70 28h120v8H70z" fill="${C.dd}"/><path d="M70 37h120v7H70z" fill="${C.d}"/><path d="M72 29h114v2H72z" fill="${C.m}"/><path d="M110 44h46v9h-46z" fill="${C.w2}"/><path d="M70 36h30v14H70z" fill="${C.d}"/><rect x="186" y="24" width="5" height="6" fill="${C.b}"/>`),
- pistol:S('90 70',`<path d="M10 20h66v16H10z" fill="${C.dd}"/><path d="M12 22h60v4H12z" fill="${C.m}"/><path d="M44 36h24v8H44z" fill="${C.d}"/><path d="M12 36l26 0 8 6 -8 24H22z" fill="${C.w}" transform="translate(6 0)"/><path d="M28 38c4 0 6 2 6 6" stroke="${C.m}" stroke-width="3" fill="none"/><rect x="72" y="22" width="5" height="6" fill="${C.m}"/>`),
- knife:S('40 90',`<path d="M20 4c8 12 10 34 8 52H14c-2-18 0-40 6-52z" fill="${C.k}"/><path d="M20 4c-4 14-6 34-6 52h4c0-18 0-38 2-52z" fill="#e0d9c8" opacity=".6"/><rect x="8" y="55" width="24" height="6" rx="2" fill="${C.dd}"/><rect x="14" y="61" width="12" height="26" rx="3" fill="${C.w2}"/><path d="M14 68h12M14 75h12" stroke="${C.dd}" stroke-width="2"/>`),
- ammo_762:S('60 60',`<rect x="6" y="14" width="48" height="36" rx="3" fill="${C.o2}"/><rect x="6" y="14" width="48" height="8" fill="${C.o}"/>${[14,24,34,44].map(x=>`<path d="M${x-3} 40l3-16 3 16z" fill="${C.b}"/><rect x="${x-3}" y="40" width="6" height="8" fill="#a0782f"/>`).join('')}<text x="30" y="21" font-size="8" text-anchor="middle" fill="#d8cfae" font-family="monospace">7.62</text>`),
- ammo_9mm:S('60 60',`<rect x="8" y="18" width="44" height="30" rx="3" fill="${C.d}"/><rect x="8" y="18" width="44" height="7" fill="#5a5448"/>${[16,26,36,46].map(x=>`<path d="M${x-3} 38l1.5-8h3l1.5 8z" fill="${C.b}"/><rect x="${x-3}" y="38" width="6" height="7" fill="#b78a3a"/>`).join('')}<text x="30" y="24" font-size="8" text-anchor="middle" fill="#d8cfae" font-family="monospace">9mm</text>`),
- ammo_shell:S('60 60',`<rect x="6" y="16" width="48" height="34" rx="3" fill="#5a2a22"/><rect x="6" y="16" width="48" height="7" fill="#7a3a2c"/>${[15,28,41].map(x=>`<rect x="${x-5}" y="28" width="10" height="16" rx="2" fill="${C.red}"/><rect x="${x-5}" y="40" width="10" height="5" fill="${C.b}"/>`).join('')}<text x="30" y="22" font-size="8" text-anchor="middle" fill="#e6cdb8" font-family="monospace">12/70</text>`),
- bandage:S('60 60',`<ellipse cx="30" cy="34" rx="20" ry="14" fill="#cfc6ae"/><ellipse cx="30" cy="30" rx="20" ry="14" fill="#e6dfc8"/><ellipse cx="30" cy="30" rx="8" ry="5" fill="#8a8470"/><path d="M12 26c8 8 28 8 36 0" stroke="#b9b095" fill="none" stroke-width="1.5"/><rect x="27" y="14" width="6" height="14" fill="${C.red}" opacity=".85"/><rect x="23" y="18" width="14" height="6" fill="${C.red}" opacity=".85"/>`),
- canned:S('60 60',`<rect x="14" y="14" width="32" height="38" rx="3" fill="#8a7a50"/><rect x="14" y="14" width="32" height="6" fill="${C.k}"/><rect x="14" y="46" width="32" height="6" fill="${C.k}"/><rect x="18" y="24" width="24" height="18" fill="#a4562e"/><path d="M22 33h16" stroke="#e6cdb8" stroke-width="3"/><ellipse cx="30" cy="14" rx="16" ry="3" fill="#a9a293"/>`),
- parts:S('120 60',`<rect x="6" y="8" width="108" height="44" rx="3" fill="#2f5a3a"/><path d="M14 20h30l8 8h30M14 40h24l10-8h40" stroke="#c29a45" stroke-width="2" fill="none"/><rect x="62" y="14" width="22" height="16" fill="${C.dd}"/><rect x="26" y="26" width="14" height="10" fill="${C.d}"/><circle cx="100" cy="18" r="6" fill="${C.b}"/><circle cx="100" cy="40" r="5" fill="${C.m}"/><rect x="88" y="26" width="10" height="16" rx="2" fill="${C.r}"/>`),
- radio:S('100 100',`<rect x="12" y="30" width="76" height="58" rx="4" fill="${C.o2}"/><rect x="12" y="30" width="76" height="8" fill="${C.o}"/><path d="M74 30L86 4" stroke="${C.m}" stroke-width="3"/><circle cx="34" cy="62" r="14" fill="${C.dd}"/><circle cx="34" cy="62" r="9" fill="${C.d}"/><path d="M34 62l6-6" stroke="${C.b}" stroke-width="2"/><rect x="54" y="48" width="26" height="12" fill="#506a4a"/><circle cx="60" cy="74" r="4" fill="${C.red}"/><circle cx="74" cy="74" r="4" fill="${C.m}"/><path d="M16 84h68" stroke="${C.dd}" stroke-width="2"/>`),
- lamp:S('50 100',`<path d="M12 12h26l-4 8H16z" fill="${C.d}"/><path d="M25 2c-6 0-8 6-4 10h8c4-4 2-10-4-10z" fill="none" stroke="${C.m}" stroke-width="2"/><rect x="14" y="20" width="22" height="46" rx="3" fill="#9ab4a0" opacity=".55"/><path d="M25 62c-8-6-3-14 0-22 3 8 8 16 0 22z" fill="${C.b}"/><path d="M25 60c-4-3-2-8 0-12 2 5 4 9 0 12z" fill="#f3d27a"/><rect x="10" y="66" width="30" height="14" rx="2" fill="${C.r}"/><rect x="8" y="80" width="34" height="6" fill="${C.d}"/>`),
- toolkit:S('100 100',`<rect x="10" y="34" width="80" height="54" rx="4" fill="${C.red}"/><rect x="10" y="34" width="80" height="12" fill="#b94c38"/><path d="M34 34V22h32v12" stroke="${C.dd}" stroke-width="5" fill="none"/><rect x="40" y="52" width="20" height="10" rx="2" fill="${C.b}"/><path d="M14 68h72" stroke="${C.dd}" stroke-width="2"/><circle cx="18" cy="40" r="2" fill="${C.k}"/><circle cx="82" cy="40" r="2" fill="${C.k}"/>`),
- bino:S('60 60',`<rect x="8" y="22" width="18" height="30" rx="5" fill="${C.d}"/><rect x="34" y="22" width="18" height="30" rx="5" fill="${C.d}"/><rect x="24" y="30" width="12" height="10" fill="${C.dd}"/><rect x="10" y="12" width="14" height="14" rx="2" fill="${C.dd}"/><rect x="36" y="12" width="14" height="14" rx="2" fill="${C.dd}"/><circle cx="17" cy="50" r="5" fill="#5b7a8a"/><circle cx="43" cy="50" r="5" fill="#5b7a8a"/>`),
- vest:S('100 100',`<path d="M26 10l14 8h20l14-8 12 16-6 14v50H20V40l-6-14z" fill="${C.o2}"/><path d="M40 18l10 14 10-14" fill="${C.dd}"/><rect x="24" y="52" width="24" height="18" rx="2" fill="${C.d}"/><rect x="52" y="52" width="24" height="18" rx="2" fill="${C.d}"/><path d="M50 32v58" stroke="${C.dd}" stroke-width="2"/><rect x="28" y="76" width="44" height="8" fill="${C.o}"/><path d="M30 12v14M70 12v14" stroke="${C.dd}" stroke-width="4"/>`),
- jacket:S('100 100',`<path d="M30 10l20 10 20-10 18 12 8 40-12 4-4-22v46H20V44l-4 22-12-4 8-40z" fill="${C.w}"/><path d="M50 20v70" stroke="${C.w2}" stroke-width="3"/><path d="M30 10l20 10 20-10" fill="none" stroke="${C.w2}" stroke-width="4"/><rect x="24" y="58" width="20" height="14" fill="${C.w2}"/><rect x="56" y="58" width="20" height="14" fill="${C.w2}"/><circle cx="50" cy="40" r="2" fill="${C.b}"/><circle cx="50" cy="56" r="2" fill="${C.b}"/>`),
- pack_small:S('80 80',`<path d="M16 24c0-10 10-16 24-16s24 6 24 16v50H16z" fill="${C.w}"/><rect x="22" y="44" width="36" height="22" rx="3" fill="${C.w2}"/><path d="M30 8v-4h20v4" stroke="${C.dd}" stroke-width="3" fill="none"/><rect x="36" y="36" width="8" height="10" fill="${C.b}"/><path d="M16 60h-6v-20h6M64 60h6v-20h-6" stroke="${C.dd}" stroke-width="4" fill="none"/>`),
- pack_army:S('100 100',`<path d="M18 28c0-14 14-22 32-22s32 8 32 22v64H18z" fill="${C.o}"/><path d="M18 40h64M18 58h64M18 76h64" stroke="${C.o2}" stroke-width="3"/><rect x="26" y="46" width="22" height="22" rx="2" fill="${C.o2}"/><rect x="52" y="46" width="22" height="22" rx="2" fill="${C.o2}"/><path d="M30 6V0h40v6" stroke="${C.dd}" stroke-width="4" fill="none"/><rect x="44" y="30" width="12" height="8" fill="${C.d}"/><path d="M18 84h-8V50h8M82 84h8V50h-8" stroke="${C.dd}" stroke-width="5" fill="none"/>`),
- pack_mtn:S('100 120',`<path d="M24 34c0-18 12-28 26-28s26 10 26 28v80H24z" fill="${C.red}"/><path d="M24 34c0-14 8-24 26-24" fill="none" stroke="#6a2a1e" stroke-width="3"/><path d="M24 52h52M24 74h52M24 96h52" stroke="#6a2a1e" stroke-width="3"/><rect x="30" y="58" width="18" height="30" rx="2" fill="#7a3224"/><rect x="52" y="58" width="18" height="30" rx="2" fill="#7a3224"/><path d="M14 46h10v52H14zM76 46h10v52H76z" fill="${C.d}"/><rect x="42" y="20" width="16" height="10" fill="${C.d}"/><path d="M20 112h60" stroke="${C.dd}" stroke-width="4"/>`),
-};
+const ASSETV=()=>'?v='+(window.ASH_VER||'');
+const ICO=new Proxy({},{get:(_,id)=>`<img src="assets/items/${id}.webp${ASSETV()}" alt="" draggable="false">`});
 // ---------- definicje przedmiotów ----------
 // w,h = pola w siatce; kg = waga; slot = gdzie można założyć; stack = max w jednym polu
 const IT={
- rifle:{n:'Karabin snajperski',c:'Broń długa',w:5,h:2,kg:4.5,slot:'gun',weapon:'rifle',d:'Dalekosiężny karabin z lunetą. Najlepszy zasięg, ciężki odrzut.'},
- shotgun:{n:'Strzelba',c:'Broń długa',w:5,h:2,kg:3.4,slot:'gun',weapon:'shotgun',d:'Dwururka z obciętą kolbą. Niszczy z bliska, daleko bezużyteczna.'},
- pistol:{n:'Pistolet',c:'Broń boczna',w:2,h:2,kg:1,slot:'pistol',weapon:'pistol',d:'Zużyty 9 mm. Tani w AP, słaby w obrażeniach.'},
- knife:{n:'Nóż bojowy',c:'Broń biała',w:1,h:2,kg:.4,slot:'melee',d:'Ostrze z rączką owiniętą izolacją. Walka wręcz – wkrótce.'},
+ rifle:{n:'Karabin snajperski',c:'Broń długa',w:5,h:1,kg:4.5,slot:'gun',weapon:'rifle',d:'Dalekosiężny karabin z lunetą. Najlepszy zasięg, ciężki odrzut.'},
+ shotgun:{n:'Strzelba',c:'Broń długa',w:4,h:1,kg:3.4,slot:'gun',weapon:'shotgun',d:'Dwururka z obciętą kolbą. Niszczy z bliska, daleko bezużyteczna.'},
+ pistol:{n:'Pistolet',c:'Broń boczna',w:2,h:1,kg:1,slot:'pistol',weapon:'pistol',d:'Zużyty 9 mm. Tani w AP, słaby w obrażeniach.'},
+ knife:{n:'Nóż myśliwski',c:'Broń biała',w:2,h:1,kg:.4,slot:'melee',d:'Ostrze z rączką owiniętą izolacją. Walka wręcz – wkrótce.'},
  ammo_762:{n:'Amunicja 7.62',c:'Amunicja',w:1,h:1,kg:.03,stack:40,ammo:'rifle',d:'Nabój do karabinu snajperskiego. zapas do przeładowania (R).'},
  ammo_9mm:{n:'Amunicja 9 mm',c:'Amunicja',w:1,h:1,kg:.02,stack:60,ammo:'pistol',d:'Nabój do pistoletu. zapas do przeładowania (R).'},
  ammo_shell:{n:'Naboje 12/70',c:'Amunicja',w:1,h:1,kg:.05,stack:24,ammo:'shotgun',d:'Śrutowe naboje do strzelby. zapas do przeładowania (R).'},
  bandage:{n:'Bandaż',c:'Medyczne',w:1,h:1,kg:.1,stack:5,use:{hp:25,ap:2},d:'Zatrzymuje krwawienie. Leczy 25 HP (2 AP).'},
  canned:{n:'Konserwa',c:'Jedzenie',w:1,h:1,kg:.4,stack:6,use:{hp:10,ap:1},d:'Fasola w sosie. Leczy 10 HP (1 AP).'},
- parts:{n:'Części elektroniczne',c:'Materiały',w:2,h:1,kg:.3,d:'Płytki i kable. Przydadzą się u mechanika.'},
- radio:{n:'Radio polowe',c:'Sprzęt',w:2,h:2,kg:3,slot:'gadget',d:'Wojskowa radiostacja. Szumi, ale działa.'},
- lamp:{n:'Lampa naftowa',c:'Sprzęt',w:1,h:2,kg:.8,slot:'gadget',d:'Oświetla otoczenie postaci.'},
- toolkit:{n:'Skrzynka z narzędziami',c:'Sprzęt',w:2,h:2,kg:5,d:'Klucze, szczypce, taśma. Ciężka.'},
- bino:{n:'Lornetka',c:'Sprzęt',w:1,h:1,kg:.6,slot:'gadget',d:'Odległe obserwacje.'},
- vest:{n:'Kamizelka kuloodporna',c:'Pancerz',w:3,h:3,kg:5,slot:'armor',armor:.3,d:'Płyty balistyczne w płóciennej kamizelce. −30% obrażeń.'},
- jacket:{n:'Skórzana kurtka',c:'Pancerz',w:3,h:3,kg:2,slot:'armor',armor:.12,d:'Gruba, wytarta. −12% obrażeń.'},
- pack_small:{n:'Mały plecak',c:'Plecak',w:3,h:3,kg:.8,slot:'pack',pack:{w:8,h:4,kg:25},d:'Pojemność 8×4, udźwig 25 kg.'},
- pack_army:{n:'Plecak wojskowy',c:'Plecak',w:3,h:3,kg:1.6,slot:'pack',pack:{w:10,h:6,kg:35},d:'Pojemność 10×6, udźwig 35 kg.'},
+ parts:{n:'Układ scalony',c:'Materiały',w:2,h:2,kg:.3,d:'Płytki i kable. Przydadzą się u mechanika.'},
+ radio:{n:'Krótkofalówka',c:'Sprzęt',w:1,h:2,kg:.6,slot:'gadget',d:'Zdezelowana krótkofalówka. Szumi, ale działa.'},
+ lamp:{n:'Latarka',c:'Sprzęt',w:2,h:1,kg:.4,slot:'gadget',d:'Metalowa latarka. Oświetla otoczenie postaci.'},
+ toolkit:{n:'Klucz nastawny',c:'Sprzęt',w:3,h:1,kg:2,d:'Ciężki, zardzewiały klucz. Przyda się u mechanika.'},
+ bino:{n:'Luneta',c:'Sprzęt',w:2,h:1,kg:.5,slot:'gadget',d:'Luneta do obserwacji z daleka.'},
+ vest:{n:'Płyta pancerna',c:'Pancerz',w:3,h:2,kg:5,slot:'armor',armor:.3,d:'Zdarta płyta balistyczna z pasami. −30% obrażeń.'},
+ jacket:{n:'Pikowana parka',c:'Pancerz',w:2,h:3,kg:2,slot:'armor',armor:.12,d:'Gruba, wytarta. −12% obrażeń.'},
+ pack_small:{n:'Płócienny plecak',c:'Plecak',w:3,h:3,kg:.8,slot:'pack',pack:{w:8,h:4,kg:25},d:'Pojemność 8×4, udźwig 25 kg.'},
+ pack_army:{n:'Plecak wojskowy MOLLE',c:'Plecak',w:3,h:3,kg:1.6,slot:'pack',pack:{w:10,h:6,kg:35},d:'Pojemność 10×6, udźwig 35 kg.'},
  pack_mtn:{n:'Plecak górski',c:'Plecak',w:3,h:4,kg:2.2,slot:'pack',pack:{w:12,h:8,kg:50},d:'Pojemność 12×8, udźwig 50 kg.'},
 };
 const SLOTS=[ // klucz, etykieta, akceptowany typ, rozmiar w polach
