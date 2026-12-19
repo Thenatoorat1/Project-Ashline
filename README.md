@@ -26,6 +26,10 @@ Grywalne demo mapy (posterunek B-14) działa w przeglądarce: [game/index.html](
 
 Na mapie „Posterunek B-14" stoją trzej bandyci: **Raider Lookout** (strzelec z dystansu), **Raider Gunner** (seria 3 strzałów) i **Raider Psycho** (walka wręcz). Grafiki wygenerowane w Adobe Firefly (GPT Image), 8 kierunków, ciąć je `tools/enemies.py` → `game/assets/enemies/`. Klik na wroga w trybie celowania (1) = strzał (5 AP); „Koniec tury" uruchamia turę wrogów (ruch, strzał, dźwięki `AUD.*`).
 
+## v0.9.0: czwarty wróg i animacje strzelania
+- **Raider Scavenger** – bandyta-mag w stylu Hexblade (fioletowe runy, relikwiowe ostrze); strzela magicznym pociskiem (fioletowy tracer, dźwięk syntezowany `AUD.shot('hex')`).
+- Ranger ma 3 bronie (klawisz **X** zmienia: karabin snajperski / pistolet / strzelba – inny zasięg, AP, obrażenia i dźwięk) oraz animacje strzału w 8 kierunkach: stojąc i kucając (za osłoną kuca automatycznie) – `game/assets/ranger/shoot_<broń>_<stand|crouch>_<DIR>.webp`, cięte `python3 tools/enemies.py <arkusz> shoot_<broń>_<poza> game/assets/ranger`. Strzelba kucając używa na razie pozy karabinu.
+
 ## Struktura
 
 | Katalog | Zawartość |
