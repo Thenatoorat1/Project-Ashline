@@ -22,6 +22,7 @@ const IT={
  radio:{n:'Krótkofalówka',c:'Sprzęt',w:1,h:2,kg:.6,slot:'gadget',d:'Zdezelowana krótkofalówka. Szumi, ale działa.'},
  lamp:{n:'Latarka',c:'Sprzęt',w:2,h:1,kg:.4,slot:'gadget',d:'Metalowa latarka. Oświetla otoczenie postaci.'},
  toolkit:{n:'Klucz nastawny',c:'Sprzęt',w:3,h:1,kg:2,d:'Ciężki, zardzewiały klucz. Przyda się u mechanika.'},
+ crystal_map:{n:'Kryształ z mapą Nowego Sącza',c:'Przedmiot zadaniowy',w:2,h:2,kg:.8,d:'Niebieski kryształ owinięty w pożółkłą mapę Nowego Sącza. Pulsuje światłem – to klucz do portalu na Rynek.'},
  bino:{n:'Luneta',c:'Sprzęt',w:2,h:1,kg:.5,slot:'gadget',d:'Luneta do obserwacji z daleka.'},
  vest:{n:'Płyta pancerna',c:'Pancerz',w:3,h:2,kg:5,slot:'armor',armor:.3,d:'Zdarta płyta balistyczna z pasami. −30% obrażeń.'},
  jacket:{n:'Pikowana parka',c:'Pancerz',w:2,h:3,kg:2,slot:'armor',armor:.12,d:'Gruba, wytarta. −12% obrażeń.'},
@@ -33,7 +34,7 @@ const SLOTS=[ // klucz, etykieta, akceptowany typ, rozmiar w polach
  ['gunA','BROŃ GŁÓWNA','gun',5,2],['gunB','BROŃ ZAPASOWA','gun',5,2],
  ['armor','PANCERZ','armor',3,3],['pack','PLECAK','pack',3,3],
  ['pistol','PISTOLET','pistol',2,2],['melee','BROŃ BIAŁA','melee',2,2],['g1','GADŻET','gadget',2,2],['g2','GADŻET','gadget',2,2]];
-const LOOT={wood_crate:[['canned',3],['ammo_shell',8]],metal_case:[['ammo_762',20]],loot_chest:[['parts',2],['ammo_9mm',12],['vest',1]],backpack:[['bandage',2],['pack_army',1]],radio:[['radio',1],['parts',1]],lantern:[['lamp',1]],toolkit:[['toolkit',1],['parts',1]]};
+const LOOT={wood_crate:[['canned',3],['ammo_shell',8]],metal_case:[['ammo_762',20]],loot_chest:[['parts',2],['ammo_9mm',12],['vest',1]],backpack:[['bandage',2],['pack_army',1]],radio:[['radio',1],['parts',1]],lantern:[['lamp',1]],crystal_map:[['crystal_map',1]],toolkit:[['toolkit',1],['parts',1]]};
 let G=null,CELL=40;
 // ---------- stan ----------
 const st={open:false,pack:null,eq:{},cont:null,drag:null,sel:null};
