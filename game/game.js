@@ -1,6 +1,6 @@
 {
 'use strict';
-const VERSION='0.12.0';window.ASH_VER=VERSION;
+const VERSION='0.13.0';window.ASH_VER=VERSION;
 // Ślady gracza: znikają po przebyciu tylu pól (jednostek świata; hex ≈ 1) od ich powstania
 const TRAIL_LEN=11;
 const MAPNAME=new URLSearchParams(location.search).get('map');
@@ -75,13 +75,14 @@ const P={
  loot_chest:{fp:1,k:0.85,block:1,loot:1,pl:'Otwarta skrzynia'},
  backpack:{fp:1,k:0.5,block:1,loot:1,pl:'Porzucony plecak'},
  radio:{fp:1,k:0.42,block:1,loot:1,pl:'Radiostacja'},
+ crystal_map:{fp:1,k:0.7,block:1,loot:1,light:'crystal',pl:'Kryształ owinięty w mapę'},
  lantern:{fp:1,k:0.32,block:1,loot:1,light:'lamp',pl:'Lampa naftowa'},
  toolkit:{fp:1,k:0.6,block:1,loot:1,pl:'Skrzynka z narzędziami'},
 };
 // cover strength: 2 = high (blocks the body), 1 = medium (partial)
 for(const k of ['sedan','pickup','checkpoint','crates_barrels','sandbags','concrete_fence','tank','ruin_wall'])P[k].cover=2;
 const DIRS=['NW','NE','SE','SW'];
-const LOOTTXT={wood_crate:'Konserwy ×3',metal_case:'Amunicja 7.62 ×20',loot_chest:'Części elektroniczne',backpack:'Bandaże ×2',radio:'Radio polowe',lantern:'Lampa naftowa',toolkit:'Narzędzia'};
+const LOOTTXT={wood_crate:'Konserwy ×3',metal_case:'Amunicja 7.62 ×20',loot_chest:'Części elektroniczne',backpack:'Bandaże ×2',radio:'Radio polowe',crystal_map:'Kryształ z mapą Nowego Sącza',lantern:'Lampa naftowa',toolkit:'Narzędzia'};
 
 // ---------- map ----------
 const ground=[]; // type per tile: 0 dirt 1 asphalt 2 gravel 3 grass 4 ash
@@ -147,7 +148,7 @@ place('ruin_wall',2,24,0);place('ruin_pillar',5,26,0);place('ruin_arch',3,29,1);
 place('trap',15,26,0);place('trap',8,20,0);
 // loot
 place('wood_crate',11,11,0);place('metal_case',27,12,1);place('backpack',4,27,0);
-place('radio',19,9,2);place('lantern',24,11,0);place('toolkit',29,24,0);place('loot_chest',5,29,1);
+place('radio',19,9,2);place('crystal_map',9,24,3);place('lantern',24,11,0);place('toolkit',29,24,0);place('loot_chest',5,29,1);
 // nature: edges + random
 seed=4242;
 for(let t=0;t<260;t++){
@@ -166,20 +167,26 @@ const hero={med:0,xp:0,wdir:'SE',dist:0,poly:[],pi:0,c:START,fx:cells[START].x,f
 // Demo B-14 <-> Rynek w Nowym Sączu. Wejście na heks portalu przenosi na drugą mapę (przeładowanie strony z ?map=).
 const PORTAL=(()=>{const tx=RM?RM.start[0]-4:21, ty=RM?RM.start[1]-4:21;let best=-1,bd=1e9;
  for(let i=0;i<cells.length;i++){const c=cells[i];if(c.occ>=0||i===START||RM&&c.g===3)continue;const d=Math.hypot(c.x-tx,c.y-ty);if(d<bd){bd=d;best=i;}}
- return best<0?null:{c:best,to:RM?null:'rynek',name:RM?'Portal: Posterunek B-14':'Portal: Rynek, Nowy Sącz'};})();
-let portalGo=false;
-function checkPortal(){if(!PORTAL||portalGo||hero.c!==PORTAL.c)return;portalGo=true;INV.save();AUD.sfx('turn');toast(PORTAL.name.replace('Portal: ','PRZENOSZENIE: '));log('Wchodzisz w portal…');
+ return best<0?null:{c:best,to:RM?null:'rynek',lock:RM?null:'crystal_map',name:RM?'Portal: Posterunek B-14':'Portal: Rynek, Nowy Sącz'};})();
+let portalGo=false,portalWas=null,portalMsg=false;
+// portal do Rynku działa dopiero, gdy gracz ma w plecaku kryształ owinięty w mapę Nowego Sącza
+const portalOpen=()=>!PORTAL||!PORTAL.lock||INV.count(PORTAL.lock)>0;
+function checkPortal(){if(!PORTAL||portalGo)return;
+ if(hero.c!==PORTAL.c){portalMsg=false;return;}
+ if(!portalOpen()){if(!portalMsg){portalMsg=true;AUD.sfx('click');toast('PORTAL ZAMKNIĘTY');log('Portal jest nieaktywny. Brakuje klucza: niebieskiego kryształu owiniętego w mapę Nowego Sącza – poszukaj go na posterunku.');}return;}
+ portalGo=true;INV.save();AUD.sfx('turn');toast(PORTAL.name.replace('Portal: ','PRZENOSZENIE: '));log('Wchodzisz w portal…');
  $('title')||0;document.body.style.transition='opacity .6s';document.body.style.opacity=0;
  setTimeout(()=>{location.href=location.pathname+(PORTAL.to?'?map='+PORTAL.to:'');},650);}
-function drawPortal(){if(!PORTAL)return;const c=cells[PORTAL.c],[s,t]=worldScreen(c.x,c.y),k=.5+.5*Math.sin(T*2.4);
+function drawPortal(){if(!PORTAL)return;const c=cells[PORTAL.c],[s,t]=worldScreen(c.x,c.y),op=portalOpen(),k=op?.5+.5*Math.sin(T*2.4):.15+.1*Math.sin(T*1.3);
+ if(portalWas===false&&op){toast('PORTAL AKTYWNY');log('Kryształ rezonuje – portal do Rynku w Nowym Sączu jest otwarty.');AUD.sfx('turn');}portalWas=op;
  R.blend(true);const B={bump:0};
  // pierścień na ziemi
- for(let r=0;r<3;r++){const Rr=TW*(.62-r*.12)*(1+.05*Math.sin(T*3+r)),a=.55-r*.12;R.line(ellPts(s,t,Rr,Rr*.5,40),3-r*.7+1,[(r?90:150)/255*a,(r?200:230)/255*a,a,1],{closed:1});}
+ for(let r=0;r<3;r++){const Rr=TW*(.62-r*.12)*(1+.05*Math.sin(T*3+r)),a=(.55-r*.12)*(op?1:.4);R.line(ellPts(s,t,Rr,Rr*.5,40),3-r*.7+1,[(r?90:150)/255*a,(r?200:230)/255*a,a,1],{closed:1});}
  R.rect(R.GLOW,0,0,128,128,s-TW*.7,t-TW*.35,TW*1.4,TW*.7,{...B,tint:[.47*(.35+.2*k)*2,.82*(.35+.2*k)*2,(.35+.2*k)*2,1]});
  // słup światła
- const ca=.4+.2*k;R.rect(R.GLOW,0,0,128,128,s-TW*.34,t-190,TW*.68,200,{...B,tint:[.51*ca,.84*ca,ca,1]});
+ if(op){const ca=.4+.2*k;R.rect(R.GLOW,0,0,128,128,s-TW*.34,t-190,TW*.68,200,{...B,tint:[.51*ca,.84*ca,ca,1]});}
  // iskry
- for(let i=0;i<9;i++){const ph=(T*.5+i/9)%1,x=s+Math.sin(i*7.3+T)*TW*.28,y=t-ph*150,r=2+ph*2;R.rect(R.DOT,0,0,16,16,x-r,y-r,r*2,r*2,{...B,tint:[.75,.92,1,1]});}
+ for(let i=0;i<(op?9:0);i++){const ph=(T*.5+i/9)%1,x=s+Math.sin(i*7.3+T)*TW*.28,y=t-ph*150,r=2+ph*2;R.rect(R.DOT,0,0,16,16,x-r,y-r,r*2,r*2,{...B,tint:[.75,.92,1,1]});}
  R.blend(false);}
 let turn=1, inv=[], showGrid=false, showCov=true, showAsh=true, pendingLoot=-1, trapHit=false, sawCheckpoint=false;
 if(cells[START].occ>=0)console.warn('start blocked');
@@ -579,6 +586,7 @@ function useSkill(i){const k=SK[i];
 function objectives(){
  const n=inv.length, all=n>=LOOT_TOTAL;
  const L=[[all?'done':'',RM?`Przeszukaj Rynek`:`Przeszukaj posterunek`,`${n}/${LOOT_TOTAL}`],[sawCheckpoint?'done':'',RM?'Zbadaj ratusz (Urząd Miasta)':'Sprawdź punkt kontrolny na drodze',''],
+  ...(!RM?[[INV.count('crystal_map')>0||portalGo?'done':'','Znajdź niebieski kryształ w mapie Nowego Sącza','Portal do Rynku',0]]:[]),
   [trapHit?'fail':(all?'done':''),'(Opcjonalne) Omiń wszystkie sidła','',1]];
  if(ENEMIES.length){const k=ENEMIES.filter(e=>!e.alive).length;L.unshift([k===ENEMIES.length?'done':'','Wyeliminuj bandytów',`${k}/${ENEMIES.length}`]);}
  return L.map(([c,t,p,o])=>`<li class="${c}${o?' opt':''}"><i></i><span>${t}</span>${p?`<em>${p}</em>`:''}</li>`).join('');}
@@ -820,16 +828,17 @@ function curEnv(){const e=Object.assign({},ENVS[envI]);
  if(!lightOn){e.amb=[1,1,1];e.sun=[0,0,0];e.pts=0;}
  return e;}
 // local lights: campfire, oil lamp, floodlights from props + the lit trailer window (world position, height in px)
-const LDEF={fire:{c:[1,.52,.2],i:1.7,r:360,h:16,g:84},lamp:{c:[1,.7,.36],i:1.15,r:170,h:20,g:34},flood:{c:[.86,.92,1],i:1.25,r:380,h:0,g:44},window:{c:[1,.7,.38],i:.95,r:220,h:30,g:46},portal:{c:[.45,.8,1],i:1.2,r:300,h:26,g:0}};
+const LDEF={fire:{c:[1,.52,.2],i:1.7,r:360,h:16,g:84},lamp:{c:[1,.7,.36],i:1.15,r:170,h:20,g:34},flood:{c:[.86,.92,1],i:1.25,r:380,h:0,g:44},window:{c:[1,.7,.38],i:.95,r:220,h:30,g:46},portal:{c:[.45,.8,1],i:1.2,r:300,h:26,g:0},crystal:{c:[.45,.8,1],i:.85,r:180,h:14,g:30}};
 const EXTRA_LIGHTS=RM?[]:[{k:'window',x:26.3,y:6.1}];
 function sceneLights(e){const L=[];
  const add=(k,x,y,h,f=1)=>{const d=LDEF[k];const[s,t]=worldScreen(x,y);L.push({k,x:s,y:t,h:h||d.h,r:d.r*(f>1?1:1),c:d.c,i:d.i*e.pts*f,g:d.g*f});};
  for(const o of objs){if(!o.light||o.gone)continue;
   if(o.light==='fire'){const f=.82+.12*Math.sin(T*13)*Math.sin(T*7.3)+.06*Math.sin(T*23.7);add('fire',o.cx,o.cy,0,f);}
+  else if(o.light==='crystal'){add('crystal',o.cx,o.cy,0,.9+.1*Math.sin(T*3));}
   else if(o.light==='lamp'){add('lamp',o.cx,o.cy,0,.93+.07*Math.sin(T*9+o.x));}
   else{const r=propRect(o);add('flood',o.cx,o.cy,r?r.h*.78:70);}}
  for(const l of EXTRA_LIGHTS)add(l.k,l.x,l.y);
- if(PORTAL){const pc=cells[PORTAL.c];add('portal',pc.x,pc.y,0,.85+.15*Math.sin(T*2.4));}
+ if(PORTAL){const pc=cells[PORTAL.c];add('portal',pc.x,pc.y,0,portalOpen()?.85+.15*Math.sin(T*2.4):.2);}
  return L;}
 
 // ---------- overlays (WebGL vector lines) ----------
@@ -1002,7 +1011,7 @@ function ready(){return loaded>=toLoad;}
 TARGETING.G={clampN,chanceToHit,hexDist,enemyCover,WPN,ETYPES,AUD,toast,log,playerShoot,get hero(){return hero},get eTurn(){return eTurn},get lost(){return lost}};
 INV.init({hero,WPN,toast,log,hud,AUD,ENEMIES:()=>ENEMIES,eTurn:()=>eTurn,lost:()=>lost});
 MISSION.G={get hero(){return hero},get ENEMIES(){return ENEMIES},ETYPES,get eTurn(){return eTurn},get lost(){return lost},get turn(){return turn},get inv(){return inv},LOOT_TOTAL,get sawCheckpoint(){return sawCheckpoint},get trapHit(){return trapHit}};
-window.__a={pickup,INV,TARGETING,reload,overwatch,endTurn,killEnemy,playerShoot,STAT,get turn(){return turn},get lost(){return lost},set lost(v){lost=v},hud,get eTurn(){return eTurn},get sawCheckpoint(){return sawCheckpoint},set sawCheckpoint(v){sawCheckpoint=v},LOOT_TOTAL,ENEMIES,get occ(){return heroOcc.map(o=>o.name)},setEnv:i=>setEnv(i),rotate,get fps(){return fps},get cpuMs(){return cpuMs},get calls(){return R.drawCalls},useSkill,setHover,click,get hoverPath(){return hoverPath},cam,hero,objs,cells,findPath,hexDist,nbrs,get rot(){return rot},get inv(){return inv},scr:(x,y)=>{const[s,t]=worldScreen(x,y);return[(s-cam.x)*cam.z+W/2,(t-cam.y)*cam.z+H/2]}};
+window.__a={get PORTAL(){return PORTAL},pickup,INV,TARGETING,reload,overwatch,endTurn,killEnemy,playerShoot,STAT,get turn(){return turn},get lost(){return lost},set lost(v){lost=v},hud,get eTurn(){return eTurn},get sawCheckpoint(){return sawCheckpoint},set sawCheckpoint(v){sawCheckpoint=v},LOOT_TOTAL,ENEMIES,get occ(){return heroOcc.map(o=>o.name)},setEnv:i=>setEnv(i),rotate,get fps(){return fps},get cpuMs(){return cpuMs},get calls(){return R.drawCalls},useSkill,setHover,click,get hoverPath(){return hoverPath},cam,hero,objs,cells,findPath,hexDist,nbrs,get rot(){return rot},get inv(){return inv},scr:(x,y)=>{const[s,t]=worldScreen(x,y);return[(s-cam.x)*cam.z+W/2,(t-cam.y)*cam.z+H/2]}};
 const startBtn=$('start');startBtn.textContent='ŁADOWANIE…';
 if(!R){startBtn.textContent='BRAK WEBGL2';startBtn.disabled=true;$('title').querySelector('.help').textContent='Ta przeglądarka nie obsługuje WebGL2 – uruchom grę w aktualnym Chrome, Edge, Firefoksie lub Safari.';throw new Error('WebGL2 unavailable');}
 cv.addEventListener('webglcontextlost',e=>{e.preventDefault();setTimeout(()=>location.reload(),300);});
