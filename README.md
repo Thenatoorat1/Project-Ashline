@@ -20,7 +20,7 @@ Grywalne demo mapy (posterunek B-14) działa w przeglądarce: [game/index.html](
 
 ### Rynek w Nowym Sączu (prototyp)
 
-`game/index.html?map=rynek` – mapa 80×80 kafli (2 m/kafel) zbudowana z danych OpenStreetMap: ulice, obrysy budynków, ratusz i płyta Rynku, strefy (Rynek, starówka, ulice, zieleń, obrzeża). Kamienice i ratusz to na razie proceduralne, zniszczone bryły (`game/bld.js`), docelowo sprite'y AI na podstawie zdjęć. Konwerter: `python3 tools/osm_to_map.py data/osm/rynek_nowy_sacz.geojson game/maps/rynek.json`. Między mapami przenosi **portal** (niebieski słup światła): na posterunku B-14 prowadzi na Rynek, na Rynku z powrotem. Dane © współtwórcy OpenStreetMap (ODbL), patrz [NOTICE-OSM.md](NOTICE-OSM.md).
+`game/index.html?map=rynek` – mapa 80×80 kafli (2 m/kafel) zbudowana z danych OpenStreetMap: ulice, obrysy budynków, ratusz i płyta Rynku, strefy (Rynek, starówka, ulice, zieleń, obrzeża). Kamienice i ratusz to na razie proceduralne, zniszczone bryły (`game/bld.js`), docelowo sprite'y AI na podstawie zdjęć. Konwerter: `python3 tools/osm_to_map.py data/osm/rynek_nowy_sacz.geojson game/maps/rynek.json`. Portal z posterunku na Rynek jest **zamknięty**, dopóki gracz nie zdobędzie przedmiotu zadaniowego „Kryształ z mapą Nowego Sącza” (niebieski kryształ owinięty w mapę, leży na posterunku; ikona `game/assets/items/crystal_map.webp`, sprite'y `game/assets/props/crystal_map_<NW|NE|SW|SE>.webp`, wygenerowane w Magnific, oryginały 2880 px w `/ashline/quest/crystal_map/`). Między mapami przenosi **portal** (niebieski słup światła): na posterunku B-14 prowadzi na Rynek, na Rynku z powrotem. Dane © współtwórcy OpenStreetMap (ODbL), patrz [NOTICE-OSM.md](NOTICE-OSM.md).
 
 ## Wrogowie (v0.8.0)
 
