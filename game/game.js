@@ -1,6 +1,8 @@
 {
 'use strict';
-const VERSION='0.12.0';window.ASH_VER=VERSION;
+const VERSION='0.13.0';window.ASH_VER=VERSION;
+// Ślady gracza: znikają po przebyciu tylu pól (jednostek świata; hex ≈ 1) od ich powstania
+const TRAIL_LEN=11;
 const MAPNAME=new URLSearchParams(location.search).get('map');
 // map=rynek: Rynek w Nowym Sączu zbudowany z danych OpenStreetMap (tools/osm_to_map.py -> maps/rynek.json)
 const RM=MAPNAME==='rynek'?(()=>{const x=new XMLHttpRequest();x.open('GET','maps/rynek.json?v='+VERSION,false);x.send();return JSON.parse(x.responseText);})():null;
@@ -765,15 +767,29 @@ function smoothPath(path){let p=[[hero.fx,hero.fy],...path.map(i=>[cells[i].x,ce
  return p;}
 function startWalk(){hero.poly=smoothPath(hero.path).slice(1);hero.pi=0;}
 function aheadPoint(L){let x=hero.fx,y=hero.fy;for(let i=hero.pi;i<hero.poly.length;i++){const[px,py]=hero.poly[i];const d=Math.hypot(px-x,py-y);if(d>=L)return[x+(px-x)/d*L,y+(py-y)/d*L];L-=d;x=px;y=py;}return[x,y];}
+// ---------- footprints ----------
+// Prints live in world coords (fixed to the ground, correct under camera rotation) and fade with the distance
+// the Ranger has walked since they were made (hero.dist), not with time.
+const PRINTS=[];let printD=0,printSide=1;
+function addPrint(x,y,ang,small){const k=small?.7:1.35,c=Math.cos(ang),s=Math.sin(ang),px=-s,py=c;
+ const off=.085*k*printSide;PRINTS.push({x:x+px*off,y:y+py*off,c,s,k,d:hero.dist});printSide=-printSide;}
+function stepPrints(x0,y0){const dx=hero.fx-x0,dy=hero.fy-y0;if(dx*dx+dy*dy<1e-8)return;const ang=Math.atan2(dy,dx),stride=hero.crouch?.34:.52;
+ if(printD===0)printD=hero.dist;
+ while(hero.dist-printD>=stride){printD+=stride;addPrint(hero.fx,hero.fy,ang,hero.crouch);}
+ while(PRINTS.length&&hero.dist-PRINTS[0].d>=TRAIL_LEN)PRINTS.shift();}
+const SOLE=[],HEEL=[];for(let i=0;i<10;i++){const a=i/10*Math.PI*2;SOLE.push([.04+Math.cos(a)*.115,Math.sin(a)*.062*(1+.25*Math.cos(a))]);HEEL.push([-.115+Math.cos(a)*.045,Math.sin(a)*.04]);}
+function printPts(p,sh){const o=[];for(const[u,v]of sh){const lx=u*p.k,ly=v*p.k,wx=p.x+lx*p.c-ly*p.s,wy=p.y+lx*p.s+ly*p.c,[a,b]=worldScreen(wx,wy);o.push(a,b);}return o;}
+function drawPrints(){for(const p of PRINTS){const f=1-(hero.dist-p.d)/TRAIL_LEN;if(f<=0)continue;const a=.85*f*f*(3-2*f);
+ R.fill(printPts(p,SOLE),[.1,.07,.045,a]);R.fill(printPts(p,HEEL),[.1,.07,.045,a]);}}
 function step(dt){
  T+=dt;
  stepEnemies(dt);if(hero.shoot){hero.shoot.t+=dt;if(hero.shoot.t>.7)hero.shoot=null;}
  if(hero.moving){
   // follow the smoothed polyline; hex cells are tracked as we pass through them
-  const sp=(hero.crouch?2.0:3.3)*dt; let left=sp;
+  const sp=(hero.crouch?2.0:3.3)*dt; let left=sp;const px0=hero.fx,py0=hero.fy;
   while(left>0&&hero.pi<hero.poly.length){const[tx,ty]=hero.poly[hero.pi];const dx=tx-hero.fx,dy=ty-hero.fy,d=Math.hypot(dx,dy);
    if(d<=left){hero.fx=tx;hero.fy=ty;left-=d;hero.pi++;}else{hero.fx+=dx/d*left;hero.fy+=dy/d*left;left=0;}}
-  hero.dist+=sp-left;AUD.stepDist(sp-left,hero.crouch);
+  hero.dist+=sp-left;stepPrints(px0,py0);AUD.stepDist(sp-left,hero.crouch);
   // enter cells along the way (path order), traps stop the walk
   while(hero.path.length){const nc=hero.path[0];if(Math.hypot(cells[nc].x-hero.fx,cells[nc].y-hero.fy)>0.55&&hero.pi<hero.poly.length)break;
    hero.c=nc;hero.path.shift();
@@ -850,6 +866,7 @@ function draw(){
  {const U=sunVec();for(const e of ENEMIES)if(e.alive)enemyShadow(e,U);}
  // grid
  if(showGrid){for(let i=0;i<cells.length;i++){if(!passable(i))continue;R.line(cellPts(i,.97),1,[.88,.84,.76,.2],{closed:1});}}
+ drawPrints();
  // AP range: every hex reachable this turn – green outline like the concept (soft glow band + dashed line)
  if(!hero.moving&&reach.size>1){
   const rk=reachKey+'|'+rot;if(rk!==rangeKey){rangeKey=rk;const segs=[];
@@ -999,7 +1016,7 @@ const startBtn=$('start');startBtn.textContent='ŁADOWANIE…';
 if(!R){startBtn.textContent='BRAK WEBGL2';startBtn.disabled=true;$('title').querySelector('.help').textContent='Ta przeglądarka nie obsługuje WebGL2 – uruchom grę w aktualnym Chrome, Edge, Firefoksie lub Safari.';throw new Error('WebGL2 unavailable');}
 cv.addEventListener('webglcontextlost',e=>{e.preventDefault();setTimeout(()=>location.reload(),300);});
 if(RM){document.querySelector('#obj .mt').innerHTML='RYNEK <span>— NOWY SĄCZ</span>';const v=$('ver');if(v)v.innerHTML+='<br><small>Plan: © współtwórcy OpenStreetMap (ODbL)</small>';const at=document.createElement('div');at.style.cssText='position:fixed;right:8px;bottom:4px;font:10px sans-serif;color:#b9ad98;opacity:.6;z-index:5;pointer-events:none';at.textContent='© współtwórcy OpenStreetMap (ODbL)';document.body.appendChild(at);}
-window.__ash={get hero(){return hero;},PORTAL,cells,worldScreen,cam,centerOn,get W(){return W;},get H(){return H;}}; // podgląd do testów
+window.__ash={get hero(){return hero;},PRINTS,PORTAL,cells,worldScreen,cam,centerOn,get W(){return W;},get H(){return H;}}; // podgląd do testów
 const wait=setInterval(()=>{startBtn.textContent=ready()?'START':`ŁADOWANIE ${loaded}/${toLoad}`;if(ready()){clearInterval(wait);buildGround();buildCoverLabels();centerOn(hero.fx,hero.fy);cam.z=Math.min(1.1,Math.max(.6,W/1100));hud();requestAnimationFrame(loop);}},100);
 startBtn.onclick=()=>{if(!ready())return;$('tag').style.display='block';$('title').style.opacity=0;setTimeout(()=>$('title').remove(),600);log(RM?'Rynek, Nowy Sącz. Plan miasta z OpenStreetMap, reszta to wyobraźnia.':'Posterunek B-14. Przeszukaj teren i zbierz łup.');log('Kliknij heks, by iść. Zielona linia = zasięg AP w tej turze.');};
 }
