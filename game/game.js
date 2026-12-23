@@ -1,6 +1,6 @@
 {
 'use strict';
-const VERSION='0.13.0';window.ASH_VER=VERSION;
+const VERSION='0.13.2';window.ASH_VER=VERSION;
 // Ślady gracza: znikają po przebyciu tylu pól (jednostek świata; hex ≈ 1) od ich powstania
 const TRAIL_LEN=11;
 const MAPNAME=new URLSearchParams(location.search).get('map');
@@ -418,8 +418,9 @@ function eCorners(f,a){const px=f.s,py=f.t+6,co=Math.cos(a),si=Math.sin(a);
 function drawEnemy(e){const f=eFrame(e);if(!f)return;
  let rot=0,tint=null;
  if(!e.alive){rot=Math.min(1,e.dieT/.45)*Math.PI/2*e.fall;tint=[.55,.5,.5,1];}
- else{R.fill(ellPts(f.s,f.t+2,TW*.2,TH*.15,20),[.04,.03,.024,.32]);if(e.flash>0)tint=[1.9,.75,.7,1];}
- R.quad(f.img,f.sx,0,f.sw,f.sh,eCorners(f,rot),{foot:[f.s,f.t+6],lit:1,bump:.6,tint});}
+ else{R.fill(ellPts(f.s,f.t+2,TW*.2,TH*.15,20),[.04,.03,.024,.32]);R.line(ellPts(f.s,f.t+3,TW*.27,TH*.2,28),1.4,[.9,.28,.18,.55],{closed:1}); // hostile marker ring
+  if(e.flash>0)tint=[1.9,.75,.7,1];}
+ R.quad(f.img,f.sx,0,f.sw,f.sh,eCorners(f,rot),{foot:[f.s,f.t+6],lit:1,bump:.6,tint:tint||[1.12,1.06,1.04,1]});}
 function enemyShadow(e,U){const f=eFrame(e);if(!f)return;castShadowGL(f.img,f.sx,0,f.sw,f.sh,f.x0,f.y0,f.w,f.h,f.s,f.t+4,U);}
 function enemyAtScreen(wx,wy){let best=null,bd=-1e9;
  for(const e of ENEMIES){if(!e.alive)continue;const f=eFrame(e);if(!f)continue;
@@ -754,7 +755,7 @@ function placeUI(){ // DOM overlays that follow the map: name tag over the Range
  const x=Math.round((s-cam.x)*cam.z+W/2), y=Math.round((t-cam.y)*cam.z+H/2-(hero.crouch?84:122)*cam.z-8);
  tagXY=[x,y];const tt=`translate3d(${x}px,${y}px,0) translate(-50%,-100%)`;if(tt!==_tagT){tag.style.transform=tt;_tagT=tt;}
  for(const e of ENEMIES){if(!e.alive)continue;const[s,t]=worldScreen(e.fx,e.fy),f=ETYPES[e.t].h;
-  const x=Math.round((s-cam.x)*cam.z+W/2),y=Math.round((t-cam.y)*cam.z+H/2-(f+12)*cam.z-8),v=`translate3d(${x}px,${y}px,0) translate(-50%,-100%)`;
+  const x=Math.round((s-cam.x)*cam.z+W/2),y=Math.round((t-cam.y)*cam.z+H/2-(f+12)*cam.z-8-26*cam.z),v=`translate3d(${x}px,${y}px,0) translate(-50%,-100%)`;
   if(e.elT!==v){e.el.style.transform=v;e.elT=v;}const vis=x>350&&x<W-20&&y>30&&!(x>930&&y<230)&&y<H-120?1:0;if(e.elD!==vis){e.el.style.display=vis?'block':'none';e.elD=vis;}eHud(e);}
  if(tipAt){const[a,b]=worldScreen(tipAt[0],tipAt[1]);const tx=Math.round((a-cam.x)*cam.z+W/2+34*cam.z+10),ty=Math.round((b-cam.y)*cam.z+H/2-22);
   const v=`translate3d(${tx}px,${ty}px,0) translate(0,-50%)`;if(v!==_tipT){$('htip').style.transform=v;_tipT=v;}}
@@ -815,10 +816,10 @@ function step(dt){
 // ---------- lighting ----------
 // Day presets: ambient + sun colour for the WebGL lighting, plus fog / bloom / grade for the post pass.
 const ENVS=[
- {pl:'ZŁOTA GODZINA',amb:[.6,.57,.55],sun:[.4,.31,.21],pts:1,fog:.2,fogC:[.42,.36,.3],bloom:.6,bloomThr:.72,gradA:[1,.745,.45],gradB:[.157,.118,.137],gradK:1,vig:.7,shK:.95},
- {pl:'DZIEŃ',amb:[.64,.63,.61],sun:[.4,.38,.34],pts:.45,fog:.1,fogC:[.5,.47,.42],bloom:.35,bloomThr:.8,gradA:[1,.85,.65],gradB:[.2,.18,.2],gradK:.55,vig:.6,shK:.95},
- {pl:'ZMIERZCH',amb:[.3,.28,.36],sun:[.42,.2,.1],pts:1.35,fog:.2,fogC:[.24,.19,.23],bloom:.8,bloomThr:.6,gradA:[1,.55,.3],gradB:[.08,.07,.12],gradK:1,vig:.75,shK:.9},
- {pl:'NOC',amb:[.12,.14,.22],sun:[.06,.08,.14],pts:1.7,fog:.18,fogC:[.09,.1,.15],bloom:.95,bloomThr:.5,gradA:[.4,.45,.6],gradB:[.03,.03,.06],gradK:.4,vig:.82,shK:.8},
+ {pl:'ZŁOTA GODZINA',hl:.22,amb:[.6,.57,.55],sun:[.4,.31,.21],pts:1,fog:.2,fogC:[.42,.36,.3],bloom:.6,bloomThr:.72,gradA:[1,.745,.45],gradB:[.157,.118,.137],gradK:1,vig:.7,shK:.88},
+ {pl:'DZIEŃ',hl:.1,amb:[.64,.63,.61],sun:[.4,.38,.34],pts:.45,fog:.1,fogC:[.5,.47,.42],bloom:.35,bloomThr:.8,gradA:[1,.85,.65],gradB:[.2,.18,.2],gradK:.55,vig:.6,shK:.86},
+ {pl:'ZMIERZCH',hl:.5,amb:[.34,.32,.4],sun:[.4,.22,.13],pts:1.35,fog:.2,fogC:[.24,.19,.23],bloom:.8,bloomThr:.6,gradA:[1,.6,.36],gradB:[.09,.08,.14],gradK:1,vig:.75,shK:.9},
+ {pl:'NOC',hl:.95,amb:[.2,.23,.35],sun:[.12,.16,.28],pts:1.7,fog:.18,fogC:[.09,.1,.15],bloom:.95,bloomThr:.5,gradA:[.45,.52,.7],gradB:[.04,.045,.08],gradK:.4,vig:.72,shK:.8},
 ];
 let envI=+(localStorage.getItem('ash_env')||0)%ENVS.length, fxOn=localStorage.getItem('ash_fx')!=='0', lightOn=localStorage.getItem('ash_lit')!=='0';
 function curEnv(){const e=Object.assign({},ENVS[envI]);
@@ -828,9 +829,10 @@ function curEnv(){const e=Object.assign({},ENVS[envI]);
  if(!lightOn){e.amb=[1,1,1];e.sun=[0,0,0];e.pts=0;}
  return e;}
 // local lights: campfire, oil lamp, floodlights from props + the lit trailer window (world position, height in px)
-const LDEF={fire:{c:[1,.52,.2],i:1.7,r:360,h:16,g:84},lamp:{c:[1,.7,.36],i:1.15,r:170,h:20,g:34},flood:{c:[.86,.92,1],i:1.25,r:380,h:0,g:44},window:{c:[1,.7,.38],i:.95,r:220,h:30,g:46},portal:{c:[.45,.8,1],i:1.2,r:300,h:26,g:0},crystal:{c:[.45,.8,1],i:.85,r:180,h:14,g:30}};
+const LDEF={fire:{c:[1,.52,.2],i:1.7,r:360,h:16,g:84},lamp:{c:[1,.7,.36],i:1.15,r:170,h:20,g:34},flood:{c:[.86,.92,1],i:1.25,r:380,h:0,g:44},window:{c:[1,.7,.38],i:.95,r:220,h:30,g:46},portal:{c:[.45,.8,1],i:1.2,r:300,h:26,g:0},crystal:{c:[.45,.8,1],i:.85,r:180,h:14,g:30},hero:{c:[1,.86,.66],i:1,r:210,h:46,g:0}};
 const EXTRA_LIGHTS=RM?[]:[{k:'window',x:26.3,y:6.1}];
 function sceneLights(e){const L=[];
+ if(e.hl>0){const d=LDEF.hero,[s,t]=worldScreen(hero.fx,hero.fy);L.push({k:'hero',x:s,y:t,h:d.h,r:d.r,c:d.c,i:d.i*e.hl,g:0});} // soft fill so the Ranger never sinks into the dark
  const add=(k,x,y,h,f=1)=>{const d=LDEF[k];const[s,t]=worldScreen(x,y);L.push({k,x:s,y:t,h:h||d.h,r:d.r*(f>1?1:1),c:d.c,i:d.i*e.pts*f,g:d.g*f});};
  for(const o of objs){if(!o.light||o.gone)continue;
   if(o.light==='fire'){const f=.82+.12*Math.sin(T*13)*Math.sin(T*7.3)+.06*Math.sin(T*23.7);add('fire',o.cx,o.cy,0,f);}
