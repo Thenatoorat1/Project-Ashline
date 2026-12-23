@@ -49,7 +49,12 @@ void main(){
   vec3 N=normalize(N0-vP.w*(gx*X+gy*Td)*2.2);
   float ao=mix(.78,1.,clamp(h/26.,0.,1.));
   vec3 L=uAmb*ao+uSunC*mix(.5,1.08,wrapd(N,uSunD,.6))+points(P,N,.35);
+  // characters (bump<.9): minimum fill light + a thin sun rim so they separate from the terrain
+  float ch=step(vP.w,.9);
+  L=mix(L,max(L,vec3(.46)+uAmb*.35),ch);
   c.rgb*=L;
+  float rim=c.a*(1.-texture(uTex,vUV+vec2(uSunD.x,uSunD.y)*uTexel*3.).a);
+  c.rgb+=ch*rim*uSunC*.9*c.a;
  }
  if(mode==1){c.rgb=mix(c.rgb,vec3(.94,.63,.31)*c.a,.42);}               // x-ray ghost
  o=c*vP.x;}`;
