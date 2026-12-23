@@ -30,6 +30,8 @@ Na mapie „Posterunek B-14" stoją trzej bandyci: **Raider Lookout** (strzelec 
 - **Raider Scavenger** – bandyta-mag w stylu Hexblade (fioletowe runy, relikwiowe ostrze); strzela magicznym pociskiem (fioletowy tracer, dźwięk syntezowany `AUD.shot('hex')`).
 - Ranger ma 3 bronie (klawisz **X** zmienia: karabin snajperski / pistolet / strzelba – inny zasięg, AP, obrażenia i dźwięk) oraz animacje strzału w 8 kierunkach: stojąc i kucając (za osłoną kuca automatycznie) – `game/assets/ranger/shoot_<broń>_<stand|crouch>_<DIR>.webp`, cięte `python3 tools/enemies.py <arkusz> shoot_<broń>_<poza> game/assets/ranger`. Strzelba kucając używa na razie pozy karabinu.
 
+## v0.16.0: pioruny w burzy (zapowiedziany heks, obrażenia obszarowe), kałuże, śnieg na ziemi i propsach, trwałe ślady, liście, mgła
+
 ## v0.15.0: pogoda (deszcz, burza, mgła, burza piaskowa, śnieg, wichura) wpływa na ruch, zasięg i celność; klawisz N
 
 ## v0.14.0: animacje wrogów (strzał, trafienie, śmierć, cios)

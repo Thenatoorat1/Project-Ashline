@@ -284,3 +284,4 @@ svg{width:1em;height:1em;flex:none}
 #wx small{flex-basis:100%;text-align:right;font-family:var(--tx);font-size:12.5px;letter-spacing:.06em;color:#d9a08f}
 #wx[data-w=clear] small{color:var(--dim)}
 #wx:hover{border-color:var(--yel)}
+#wx small.zz{color:#ffb347;font-weight:600;animation:zz .8s infinite alternate}@keyframes zz{to{opacity:.45}}
