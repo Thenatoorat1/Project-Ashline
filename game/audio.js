@@ -90,10 +90,13 @@ const AUD=(()=>{
   wxApply();}
  function wxApply(){if(!ctx||!wxL||!wxSnd)return;const t=ctx.currentTime;wxL.rain.gain.setTargetAtTime(wxSnd.rain,t,.8);wxL.sand.gain.setTargetAtTime(wxSnd.sand,t,.8);wxWind=wxSnd.wind;}
  function weather(snd){wxSnd=snd;wxWind=snd.wind;wxApply();}
- function thunder(delay){if(!ctx||st.mute)return;const t=ctx.currentTime+(delay||0);
+ function thunder(delay,vol,crack){if(!ctx||st.mute)return;vol=vol==null?1:vol;const t=ctx.currentTime+(delay||0);
   const s=ctx.createBufferSource();s.buffer=noise();s.loop=true;const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.setValueAtTime(900,t);lp.frequency.exponentialRampToValueAtTime(90,t+2.6);
-  const g=ctx.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(1,t+.04);g.gain.exponentialRampToValueAtTime(.45,t+.5);g.gain.exponentialRampToValueAtTime(.001,t+3);
-  s.connect(lp);lp.connect(g);g.connect(gSfx);s.start(t,Math.random()*2);s.stop(t+3.2);}
+  const g=ctx.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.04);g.gain.exponentialRampToValueAtTime(Math.max(.002,.45*vol),t+.5);g.gain.exponentialRampToValueAtTime(.001,t+3);
+  s.connect(lp);lp.connect(g);g.connect(gSfx);s.start(t,Math.random()*2);s.stop(t+3.2);
+  if(crack){ // blisko: ostry trzask tuż przed grzmotem
+   const c=ctx.createBufferSource();c.buffer=noise();const hp=ctx.createBiquadFilter();hp.type='highpass';hp.frequency.value=1400;const cg=ctx.createGain();
+   cg.gain.setValueAtTime(0,t);cg.gain.linearRampToValueAtTime(.9*Math.min(1.3,vol),t+.005);cg.gain.exponentialRampToValueAtTime(.001,t+.35);c.connect(hp);hp.connect(cg);cg.connect(gSfx);c.start(t,Math.random()*2);c.stop(t+.4);}}
  let stepD=0;
  function stepDist(d,crouch){stepD+=d;const L=crouch?1.5:1.15;if(stepD>=L){stepD-=L;sfx('step',{vol:crouch?.5:1,rate:crouch?.9:1});}}
  document.addEventListener('visibilitychange',()=>{if(!ctx)return;if(document.hidden)ctx.suspend();else ctx.resume();});

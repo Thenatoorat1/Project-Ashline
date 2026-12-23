@@ -57,13 +57,13 @@ const WEATHER=(()=>{
  function tip(t){t=t||cur();const m=mods(t).map(x=>x[0]).join(' · ');return t.pl+' – '+t.d+(m?'\n'+m:'');}
  function applySound(){const G=W.G;if(G&&G.AUD&&G.AUD.weather){const t=cur();G.AUD.weather(t.snd);}}
  function set(id,o){o=o||{};if(!TYPES[id]||id===S.id&&!o.force)return;
-  const old=S.id;S.id=id;S.fl=null;S.nextBolt=3+Math.random()*4;applySound();
+  const old=S.id;S.id=id;S.fl=null;S.nextBolt=3+Math.random()*4;applySound();if(W.fx)W.fx.onSet(id);
   if(!o.silent&&W.G){const t=cur();W.G.toast('POGODA: '+t.pl);W.G.log(`Pogoda: ${t.pl}. ${t.d}`+(mods(t).length?' ('+mods(t).map(x=>x[0]).join(', ')+')':''));}
   if(W.G&&W.G.hud)W.G.hud();return old;}
  function pick(){const w=WEIGHTS[S.map]||WEIGHTS.base;let sum=0;for(const k of ORDER)sum+=w[k]||0;let r=Math.random()*sum;for(const k of ORDER){r-=w[k]||0;if(r<=0)return k;}return 'clear';}
  function randomize(){const o=pick();set(o,{silent:true});}
  // po turze wroga: ~25% szans na zmianę pogody (nigdy na tę samą)
- function onTurn(){if(S.fixed||Math.random()>.25)return;let n=pick(),g=0;while(n===S.id&&g++<8)n=pick();if(n!==S.id)set(n);}
+ function onTurn(){if(W.fx)W.fx.turnStart();if(S.fixed||Math.random()>.25)return;let n=pick(),g=0;while(n===S.id&&g++<8)n=pick();if(n!==S.id)set(n);}
  function cycle(){set(ORDER[(ORDER.indexOf(S.id)+1)%ORDER.length]);S.fixed=true;}
  function thunder(){const G=W.G;if(G&&G.AUD&&G.AUD.thunder)G.AUD.thunder(.25+Math.random()*1.3);}
  function lerp(a,b,k){return a+(b-a)*k;}
@@ -74,8 +74,9 @@ const WEATHER=(()=>{
   // wiatr: kierunek w prawo, podmuchy
   const gust=.6+.4*Math.sin(S.time*.5)*Math.sin(S.time*.23+1.3);S.windV=(vis.wsl*gust);
   // błyskawice (tylko burza): dwa-trzy impulsy, potem grzmot
-  if(S.id==='storm'){S.nextBolt-=dt;if(S.nextBolt<=0){S.nextBolt=4+Math.random()*7;S.fl=[0,.07,.16,.24];S.flT=0;thunder();}}
-  if(S.fl){S.flT+=dt;const f=S.fl;let v=0;if(S.flT<f[1])v=1;else if(S.flT<f[2])v=.15;else if(S.flT<f[3])v=.75;else if(S.flT<f[3]+.35)v=.75*(1-(S.flT-f[3])/.35);else S.fl=null;S.flash=v;}else S.flash=0;
+  if(S.id==='storm'){S.nextBolt-=dt;if(S.nextBolt<=0){S.nextBolt=4+Math.random()*6;if(W.fx)W.fx.ambientBolt();else{S.fl=[0,.07,.16,.24];S.flT=0;S.flK=1;thunder();}}}
+  if(S.fl){S.flT+=dt;const f=S.fl;let v=0;if(S.flT<f[1])v=1;else if(S.flT<f[2])v=.15;else if(S.flT<f[3])v=.75;else if(S.flT<f[3]+.35)v=.75*(1-(S.flT-f[3])/.35);else S.fl=null;S.flash=v*(S.flK||1);}else S.flash=0;
+  if(W.fx)W.fx.update(dt);
   for(const p of parts){
    if(vis.snow>.02){p.y+=dt*(.05+p.s*.07);p.x+=dt*(Math.sin(S.time*.9+p.k*6)*.012+S.windV*.012);}
    p.y+=dt*(vis.rain*(.9+p.s*.45));p.x+=dt*(S.windV*(vis.rain>.02?.16:0)+vis.sand*(.5+p.s*.5)*.35);
@@ -84,7 +85,7 @@ const WEATHER=(()=>{
  }
  // zmienia kopię środowiska (ENVS preset) – wołane przez curEnv()
  function env(e){
-  const lum=Math.min(1.1,Math.max(.25,(e.amb[0]+e.amb[1]+e.amb[2])/3/.55)),v=vis;
+  const lum=Math.min(1.1,Math.max(.25,(e.amb[0]+e.amb[1]+e.amb[2])/3/.55)),v=vis;if(W.fx)W.fx.lum=lum;
   e.amb=e.amb.map((c,i)=>c*v.ambK*v.tint[i]);
   e.sun=e.sun.map((c,i)=>c*v.sunK*(.6+.4*v.tint[i]));
   e.shK=(e.shK||.88)*Math.min(1,.3+v.sunK*.8);
@@ -103,6 +104,7 @@ const WEATHER=(()=>{
    for(let i=0;i<n;i++){const p=parts[i],x=toX(p.x),y=toY(p.y),r=(1.9+p.s*2.8)/z;R.rect(R.DOT,0,0,16,16,x-r,y-r,r*2,r*2,{tint:[.95,.97,1,.82],bump:0});}}
   if(vis.sand>.03){const n=Math.floor(parts.length*Math.min(1,vis.sand));
    for(let i=0;i<n;i++){const p=parts[i],x=toX(p.x),y=toY(p.y),l=(14+p.s*34)*(.5+vis.sand*.5)/z;R.line([x,y,x-l,y+l*.12],1.5+p.k*1.2,[.88,.68,.4,.3+.3*p.s],{nocap:1});}}
+  if(W.fx)W.fx.air(R,V);
  }
  // ---- gameplay ----
  const accPen=d=>{const t=cur();return t.acc+t.wind*.9*Math.max(0,d-1);};
@@ -113,7 +115,7 @@ const WEATHER=(()=>{
   // wróg widoczny dla gracza? alfa 0–1 (płynne zanikanie na krańcu zasięgu widzenia)
   seen(d){const v=cur().vis;return v>=50?1:Math.max(0,Math.min(1,(v+1.2-d)/1.6));},
   alertR(){return Math.min(14,cur().vis);},
-  html(){const t=cur(),m=mods(t);return `<i class="wi">${ICO[S.id]}</i><b>${t.pl}</b>`+(m.length?`<small>${m.map(x=>x[0]).join(' · ')}</small>`:'<small>BEZ MODYFIKATORÓW</small>');}
+  html(){const t=cur(),m=mods(t),w=W.fx&&W.fx.state.warn&&S.id==='storm';return `<i class="wi">${ICO[S.id]}</i><b>${t.pl}</b>`+(m.length?`<small>${m.map(x=>x[0]).join(' · ')}</small>`:'<small>BEZ MODYFIKATORÓW</small>')+(w?'<small class="zz">⚡ PIORUN ZAPOWIEDZIANY – UCIEKAJ Z ZAZNACZONEGO HEKSU</small>':'');}
  };
  return W;
 })();

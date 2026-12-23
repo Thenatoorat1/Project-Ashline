@@ -98,7 +98,7 @@ float fbm(vec2 p){return vn(p)*.55+vn(p*2.07+3.1)*.28+vn(p*4.13+7.7)*.17;}
 void main(){
  vec3 c=texture(uScene,vUV).rgb;
  // weather: uniform haze (thicker towards the top = far away) + lightning flash
- c=mix(c,uHazeC,clamp(uHaze*(.6+.4*vUV.y),0.,.92));c=mix(c,vec3(.82,.88,1.),uFlash*.3);
+ c=mix(c,uHazeC,clamp(uHaze*(.6+.4*vUV.y),0.,.92));c=mix(c,vec3(.82,.88,1.),uFlash*(.1+.34*vUV.y));
  vec2 css=vec2(vUV.x,1.-vUV.y)*uView;
  if(uFx>.5){
   c+=texture(uBloom,vUV).rgb*uBloomK;
