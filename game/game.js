@@ -1,6 +1,6 @@
 {
 'use strict';
-const VERSION='0.13.2';window.ASH_VER=VERSION;
+const VERSION='0.14.0';window.ASH_VER=VERSION;
 // Ślady gracza: znikają po przebyciu tylu pól (jednostek świata; hex ≈ 1) od ich powstania
 const TRAIL_LEN=11;
 const MAPNAME=new URLSearchParams(location.search).get('map');
@@ -206,6 +206,9 @@ for(const t of ['lookout','gunner','psycho','scavenger']) for(const d of WDIRS) 
 // chód wrogów: paski n klatek na kierunek (tools/walk.py); hk = mnożnik wysokości względem ETYPES.h
 const WALKM={lookout:{n:8,fw:282,fh:300,hk:1.017},gunner:{n:7,fw:354,fh:300,hk:1.02},psycho:{n:7,fw:319,fh:300,hk:1},scavenger:{n:8,fw:311,fh:300,hk:1}};
 for(const t in WALKM) for(const d of WDIRS) load('w_'+t+'_'+d,`assets/enemies/${t}_walk_${d}.webp`);
+// animacje wrogów i Rangera (tools/anim.py): paski klatek na kierunek, meta {fw,fh,n,ay} w assets/enemies/anims.js
+const ANIMS=window.ENEMY_ANIMS||{};
+for(const k in ANIMS)for(const d of WDIRS){const i=new Image();i.src=`assets/${k.startsWith('ranger')?'ranger':'enemies'}/${k}_${d}.webp?v=${VERSION}`;IM['a_'+k+'_'+d]=i;} // doczytują się w tle (nie blokują startu); do tego czasu zwykły sprite
 for(const n of ['dirt','asphalt','gravel','grass','ash']) load('t_'+n,`assets/tex_${n}.jpg`); // seamless tiles generated from the battle-screen concept
 for(let i=0;i<4;i++) load('pd_'+i,`assets/puddle_${i}.png`);
 
@@ -386,10 +389,10 @@ function findPath(s,t){
 // Grafika: 8 kierunków na typ (assets/enemies/<typ>_<DIR>.webp, tools/enemies.py). Kierunek zapisany w świecie (ang),
 // więc po obrocie kamery sprite sam się przestawia. Tura wroga: po 'Zakończ turę' każdy żywy wróg po kolei idzie i strzela.
 const ETYPES={
- lookout:{pl:'Raider Lookout',hp:42,ap:6,range:10,dmg:[9,15],shots:1,gun:'rifle',keep:7,h:112},
- gunner:{pl:'Raider Gunner',hp:58,ap:5,range:7,dmg:[5,8],shots:3,gun:'rifle',keep:5,h:108},
- scavenger:{pl:'Raider Scavenger',hp:44,ap:6,range:7,dmg:[10,16],shots:1,gun:'hex',keep:5,h:114},
- psycho:{pl:'Raider Psycho',hp:48,ap:7,range:1,dmg:[16,24],shots:1,gun:null,keep:1,h:118},
+ lookout:{pl:'Raider Lookout',hp:42,ap:6,range:10,dmg:[9,15],shots:1,gun:'rifle',keep:7,h:112,atk:null},
+ gunner:{pl:'Raider Gunner',hp:58,ap:5,range:7,dmg:[5,8],shots:3,gun:'rifle',keep:5,h:108,atk:'shoot'},
+ scavenger:{pl:'Raider Scavenger',hp:44,ap:6,range:7,dmg:[10,16],shots:1,gun:'hex',keep:5,h:114,atk:'cast'},
+ psycho:{pl:'Raider Psycho',hp:48,ap:7,range:1,dmg:[16,24],shots:1,gun:null,keep:1,h:118,atk:'melee'},
 };
 const ENEMIES=[], FX=[];
 let eTurn=null, lost=false;
@@ -404,7 +407,18 @@ if(!RM){spawnEnemy('lookout',23.2,8.6);spawnEnemy('gunner',15.4,10.6);spawnEnemy
 function eHud(e){const st=(e.blind>0?'RANNY W RĘKĘ ':'')+(e.slow>0?'KULEJE':'');if(e.elS!==st){e.elS=st;e.el.dataset.st=st;}e.elB.style.width=Math.max(0,e.hp/e.hpMax*100)+'%';e.elV.textContent=Math.max(0,Math.ceil(e.hp))+'/'+e.hpMax;}
 function eDir(e){const a=worldScreen(e.fx,e.fy),b=worldScreen(e.fx+Math.cos(e.ang),e.fy+Math.sin(e.ang));
  const ang=Math.atan2((b[1]-a[1])*2,b[0]-a[0]);return WDIRS[((Math.round(ang/(Math.PI/4))%8)+8)%8];}
-function eFrame(e){const dir=eDir(e),wm=WALKM[e.t],wimg=wm&&e.alive&&e.moving&&IM['w_'+e.t+'_'+dir];
+// animacja wroga: śmierć > trafienie > strzał/cios; zwraca {k,fr} albo null (wtedy zwykły sprite / chód)
+function eAnim(e){const t=e.t;
+ if(!e.alive){const k=t+'_death',A=ANIMS[k];return A?{k,fr:Math.min(A.n-1,Math.floor(e.dieT/.13))}:null;}
+ if(e.hitT>0&&ANIMS[t+'_hit']){const k=t+'_hit',n=ANIMS[k].n;return{k,fr:Math.min(n-1,Math.floor((.45-e.hitT)/.45*n))};}
+ if(e.atk&&ETYPES[t].atk){const k=t+'_'+ETYPES[t].atk+'_'+e.atk.mode,A=ANIMS[k];if(!A)return null;
+  let fr=0;if(ETYPES[t].atk==='melee')fr=Math.min(A.n-1,Math.floor(e.atk.t/.16));else fr=e.atk.fire<.09?1:e.atk.fire<.22?2:0;
+  return{k,fr:Math.min(A.n-1,fr)};}
+ return null;}
+function eFrame(e){const dir=eDir(e),wm=WALKM[e.t],an=eAnim(e),AA=an&&ANIMS[an.k],aimg=AA&&IM['a_'+an.k+'_'+dir];
+ if(aimg&&aimg.naturalWidth){const gs=ETYPES[e.t].h/400,sw=aimg.naturalWidth/AA.n,c=rotC(e.fx,e.fy),[s,t]=iso(c[0],c[1]),w=AA.fw*gs,h=AA.fh*gs;
+  return{img:aimg,sx:an.fr*sw,sw,sh:aimg.naturalHeight,s,t,w,h,bob:0,x0:s-w/2,y0:t+6-AA.ay*gs};}
+ wimg=wm&&e.alive&&e.moving&&IM['w_'+e.t+'_'+dir];
  let img=IM['e_'+e.t+'_'+dir],sx=0,sw,sh,h=ETYPES[e.t].h;
  if(wimg&&wimg.naturalWidth){img=wimg;sw=wm.fw*wimg.naturalWidth/(wm.fw*wm.n);sx=Math.floor(e.dist/.2)%wm.n*sw;sh=wimg.naturalHeight;h=h*wm.hk*(wimg.naturalHeight/wm.fh);}
  if(!img||!img.naturalWidth)return null;
@@ -417,14 +431,15 @@ function eCorners(f,a){const px=f.s,py=f.t+6,co=Math.cos(a),si=Math.sin(a);
  return[...P(f.x0,f.y0),...P(f.x0+f.w,f.y0),...P(f.x0+f.w,f.y0+f.h),...P(f.x0,f.y0+f.h)];}
 function drawEnemy(e){const f=eFrame(e);if(!f)return;
  let rot=0,tint=null;
- if(!e.alive){rot=Math.min(1,e.dieT/.45)*Math.PI/2*e.fall;tint=[.55,.5,.5,1];}
+ if(!e.alive){rot=ANIMS[e.t+'_death']?0:Math.min(1,e.dieT/.45)*Math.PI/2*e.fall;tint=[.55,.5,.5,1];}
  else{R.fill(ellPts(f.s,f.t+2,TW*.2,TH*.15,20),[.04,.03,.024,.32]);R.line(ellPts(f.s,f.t+3,TW*.27,TH*.2,28),1.4,[.9,.28,.18,.55],{closed:1}); // hostile marker ring
   if(e.flash>0)tint=[1.9,.75,.7,1];}
  R.quad(f.img,f.sx,0,f.sw,f.sh,eCorners(f,rot),{foot:[f.s,f.t+6],lit:1,bump:.6,tint:tint||[1.12,1.06,1.04,1]});}
 function enemyShadow(e,U){const f=eFrame(e);if(!f)return;castShadowGL(f.img,f.sx,0,f.sw,f.sh,f.x0,f.y0,f.w,f.h,f.s,f.t+4,U);}
 function enemyAtScreen(wx,wy){let best=null,bd=-1e9;
  for(const e of ENEMIES){if(!e.alive)continue;const f=eFrame(e);if(!f)continue;
-  if(wx>=f.s-f.w*.32&&wx<=f.s+f.w*.32&&wy>=f.t+6-f.h&&wy<=f.t+8){const d=f.t;if(d>bd){bd=d;best=e;}}}
+  const hh=ETYPES[e.t].h,iw=IM['e_'+e.t+'_S'],hw=iw&&iw.naturalWidth?iw.naturalWidth/iw.naturalHeight*hh:hh*.6;
+  if(wx>=f.s-hw*.32&&wx<=f.s+hw*.32&&wy>=f.t+6-hh&&wy<=f.t+8){const d=f.t;if(d>bd){bd=d;best=e;}}}
  return best;}
 const clampN=(v,a,b)=>Math.max(a,Math.min(b,v));
 const rndI=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
@@ -459,7 +474,7 @@ function playerShoot(e,ow,part){part=part||{id:'torso',mod:0,dmg:1,crit:.1};
  AUD.shot(W.snd);tracer(hero.fx,hero.fy,e.fx,e.fy,hit);
  setTimeout(()=>{
   if(hit&&e.alive){STAT.hits++;let dmg=Math.max(1,Math.round(rndI(W.dmg[0],W.dmg[1])*part.dmg));const crit=Math.random()<part.crit;if(crit){dmg=Math.round(dmg*1.5);STAT.crits++;}
-   e.hp-=dmg;e.flash=.25;if(e.hp>0){if(part.id==='arms'){e.blind=2;log(`${ETYPES[e.t].pl} ranny w rękę – celuje gorzej.`);}if(part.id==='legs'){e.slow=2;log(`${ETYPES[e.t].pl} ranny w nogę – porusza się wolniej.`);}}AUD.hit('flesh');if(e.hp>0)AUD.voice('pain');
+   e.hp-=dmg;e.flash=.25;if(e.hp>0)e.hitT=.45;if(e.hp>0){if(part.id==='arms'){e.blind=2;log(`${ETYPES[e.t].pl} ranny w rękę – celuje gorzej.`);}if(part.id==='legs'){e.slow=2;log(`${ETYPES[e.t].pl} ranny w nogę – porusza się wolniej.`);}}AUD.hit('flesh');if(e.hp>0)AUD.voice('pain');
    toast((ow?'CZUJNOŚĆ! ':'')+(crit?'KRYT! ':'')+'−'+dmg+' HP');log(`${ow?'Czujność: t':'T'}rafiasz: ${ETYPES[e.t].pl} (${PNAME[part.id]||'tułów'}) −${dmg} HP${crit?' (trafienie krytyczne)':''}.`);eHud(e);if(e.hp<=0)killEnemy(e);}
   else if(!hit){AUD.hit('metal');toast(ow?'CZUJNOŚĆ: PUDŁO':'PUDŁO');log(`Pudło (${ch}% szans).`);}
   hud();},140);
@@ -512,20 +527,22 @@ function enemyAct(e,E){
  E.act=.5;
  owTrigger(e);
  if(d>T.range)return;
+ e.atk={mode:T.atk!=='melee'&&enemyCover(e)>0?'crouch':'stand',t:0,fire:9,life:.7+T.shots*.22+.25};
  const cv=coverAt(hero.c),pct=cv?cv.pct:0;
  const shoot=(k)=>{if(lost||!e.alive)return;
   const ch=clampN(Math.round((T.range===1?88:80)-3*Math.max(0,d-1)-pct*(T.range===1?.4:.65)-(e.blind>0?25:0)),5,92),hit=Math.random()*100<ch;
-  e.ang=Math.atan2(hero.fy-e.fy,hero.fx-e.fx);
+  e.ang=Math.atan2(hero.fy-e.fy,hero.fx-e.fx);if(e.atk)e.atk.fire=0;
   if(T.gun){AUD.shot(T.gun);tracer(e.fx,e.fy,hero.fx,hero.fy,hit,T.gun==='hex');}else{AUD.voice('yell');AUD.hit('metal');}
-  if(hit){const dmg=Math.max(1,Math.round(rndI(T.dmg[0],T.dmg[1])*(1-INV.armor())));hero.hp=Math.max(0,hero.hp-dmg);STAT.taken+=dmg;AUD.hit('flesh');if(k===0||!T.gun)AUD.voice('pain');
+  if(hit){const dmg=Math.max(1,Math.round(rndI(T.dmg[0],T.dmg[1])*(1-INV.armor())));hero.hp=Math.max(0,hero.hp-dmg);STAT.taken+=dmg;hero.hitT=.45;hero.wdir=heroDirTo(e.fx,e.fy);AUD.hit('flesh');if(k===0||!T.gun)AUD.voice('pain');
    toast(`−${dmg} HP (${T.pl})`);log(`${T.pl} trafia: −${dmg} HP.`);hud();
-   if(hero.hp<=0){lost=true;toast('PORAŻKA');log('Ranger padła. Odśwież stronę (F5), by spróbować ponownie.');AUD.voice('death');}}
+   if(hero.hp<=0){lost=true;hero.deadT=0;toast('PORAŻKA');log('Ranger padła. Odśwież stronę (F5), by spróbować ponownie.');AUD.voice('death');}}
   else log(`${T.pl} pudłuje.`);};
  for(let k=0;k<T.shots;k++)setTimeout(()=>shoot(k),k*220+120);
  E.act=.7+T.shots*.22;
  alertAll();}
 function stepEnemies(dt){
- for(const e of ENEMIES){if(e.flash>0)e.flash-=dt;if(!e.alive)e.dieT+=dt;}
+ for(const e of ENEMIES){if(e.flash>0)e.flash-=dt;if(e.hitT>0)e.hitT-=dt;if(e.atk){e.atk.t+=dt;e.atk.fire+=dt;if(e.atk.t>e.atk.life)e.atk=null;}if(!e.alive)e.dieT+=dt;}
+ if(hero.hitT>0)hero.hitT-=dt;if(lost&&hero.deadT!=null)hero.deadT+=dt;
  if(hero.aimT>0){hero.aimT-=dt;if(hero.aimT<=0&&sel!=='aim')hero.aim=false;}
  for(let i=FX.length-1;i>=0;i--){FX[i].t-=dt;if(FX[i].t<=0)FX.splice(i,1);}
  const E=eTurn;if(!E)return;
@@ -952,6 +969,9 @@ const SHOOT_HS=114,SHOOT_HC=84;
 const SHOOT_VEC=d=>{const a=WDIRS.indexOf(d)*Math.PI/4;return[Math.cos(a),Math.sin(a)/2];};
 function heroFrame(){ // what the Ranger shows this frame: {img,sx,sy,sw,sh,x0,y0,w,h,s,t,flip,rotA}
  const c=rotC(hero.fx,hero.fy);const[s,t]=iso(c[0],c[1]);
+ {const dead=lost&&hero.deadT!=null,k=dead?'ranger_death':(hero.hitT>0&&!hero.crouch&&!hero.moving&&!hero.shoot&&!coverNear(hero.c)?'ranger_hit':null),A=k&&ANIMS[k],im=A&&IM['a_'+k+'_'+hero.wdir];
+  if(im&&im.naturalWidth){const gs=SHOOT_HS/400,sw=im.naturalWidth/A.n,fr=dead?Math.min(A.n-1,Math.floor(hero.deadT/.14)):Math.min(A.n-1,Math.floor((.45-hero.hitT)/.45*A.n)),w=A.fw*gs,h=A.fh*gs;
+   return{img:im,sx:fr*sw,sy:0,sw,sh:im.naturalHeight,x0:s-w/2,y0:t+6-A.ay*gs,w,h,s,t,flip:1,rotA:0};}}
  const sh=hero.shoot&&IM['s_'+(hero.shoot.w==='shotgun'&&hero.shoot.st==='crouch'?'rifle':hero.shoot.w)+'_'+hero.shoot.st+'_'+hero.shoot.dir]; // no kneeling shotgun sheet yet: kneeling uses the rifle pose
  if(sh&&sh.naturalWidth){ // firing pose, 8 directions; recoil kicks the figure back along the aim direction
   const H=hero.shoot.st==='crouch'?SHOOT_HC:SHOOT_HS,k=H/sh.naturalHeight,w=sh.naturalWidth*k,h=H,tt=hero.shoot.t,kick=tt<.12?tt/.12:Math.max(0,1-(tt-.12)/.3),ua=SHOOT_VEC(hero.shoot.dir);
