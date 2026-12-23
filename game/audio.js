@@ -22,6 +22,7 @@ const AUD=(()=>{
  const buf={},loading={};
  const amb={};let ambDecoded=false;
  let mus=null,musIdx=0,musOrder=[],musStart=0;
+ let wxWind=1,wxSnd=null,wxL=null,noiseBuf=null; // pogoda: mnożnik pętli wiatru + syntetyczny szum deszczu/piasku
 
  const save=()=>{try{localStorage.setItem('ash_audio',JSON.stringify(st));}catch(e){}};
  function apply(){if(!ctx)return;const t=ctx.currentTime;gM.gain.setTargetAtTime(st.mute?0:st.master,t,.05);gMus.gain.setTargetAtTime(st.music,t,.05);gSfx.gain.setTargetAtTime(st.sfx,t,.05);gAmb.gain.setTargetAtTime(st.amb,t,.05);}
@@ -36,7 +37,7 @@ const AUD=(()=>{
   // ambience first, then the rest
   Promise.all(Object.values(A).map(a=>load(a.f))).then(()=>{startAmb();});
   all.forEach(n=>load(n));
-  startMusic();ready=true;
+  startMusic();ready=true;wxInit();
  }
  function startAmb(){
   for(const k in A){const b=buf[A[k].f];if(!b||amb[k])continue;const s=ctx.createBufferSource();s.buffer=b;s.loop=true;const g=ctx.createGain();g.gain.value=0;s.connect(g);g.connect(gAmb);s.start(0,Math.random()*b.duration);amb[k]={g,t:0};}
@@ -75,16 +76,29 @@ const AUD=(()=>{
   if(!ctx||!ambDecoded)return;ft+=dt;if(ft<.12)return;ft=0;
   const t=ctx.currentTime;
   for(const k in A){const a=amb[k];if(!a)continue;let v=0;
-   if(!A[k].on)v=A[k].v;
+   if(!A[k].on)v=A[k].v*(k==='wind'?wxWind:1);
    else if(objs){let best=1e9;for(const o of objs){if(o.name!==A[k].on||o.gone)continue;const d=Math.hypot((o.cx??o.x)-hx,(o.cy??o.y)-hy);if(d<best)best=d;}
     if(best<A[k].r){const q=1-best/A[k].r;v=A[k].v*q*q;}}
    a.g.gain.setTargetAtTime(v,t,.25);}
  }
+
+ // ---- pogoda: deszcz i piasek to zapętlony szum filtrowany (bez plików), wiatr = pętla wind.mp3 z mnożnikiem; grzmot = syntezowany ----
+ function noise(){if(noiseBuf)return noiseBuf;const n=ctx.sampleRate*3,b=ctx.createBuffer(1,n,ctx.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1;return noiseBuf=b;}
+ function wxLayer(type,f,q,hp){const s=ctx.createBufferSource();s.buffer=noise();s.loop=true;const bp=ctx.createBiquadFilter();bp.type=type;bp.frequency.value=f;bp.Q.value=q;
+  const g=ctx.createGain();g.gain.value=0;s.connect(bp);let last=bp;if(hp){const h=ctx.createBiquadFilter();h.type='highpass';h.frequency.value=hp;bp.connect(h);last=h;}last.connect(g);g.connect(gAmb);s.start(0,Math.random()*2);return g;}
+ function wxInit(){if(wxL)return;wxL={rain:wxLayer('bandpass',5200,.35,1800),sand:wxLayer('bandpass',1300,.45,300)};
+  wxApply();}
+ function wxApply(){if(!ctx||!wxL||!wxSnd)return;const t=ctx.currentTime;wxL.rain.gain.setTargetAtTime(wxSnd.rain,t,.8);wxL.sand.gain.setTargetAtTime(wxSnd.sand,t,.8);wxWind=wxSnd.wind;}
+ function weather(snd){wxSnd=snd;wxWind=snd.wind;wxApply();}
+ function thunder(delay){if(!ctx||st.mute)return;const t=ctx.currentTime+(delay||0);
+  const s=ctx.createBufferSource();s.buffer=noise();s.loop=true;const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.setValueAtTime(900,t);lp.frequency.exponentialRampToValueAtTime(90,t+2.6);
+  const g=ctx.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(1,t+.04);g.gain.exponentialRampToValueAtTime(.45,t+.5);g.gain.exponentialRampToValueAtTime(.001,t+3);
+  s.connect(lp);lp.connect(g);g.connect(gSfx);s.start(t,Math.random()*2);s.stop(t+3.2);}
  let stepD=0;
  function stepDist(d,crouch){stepD+=d;const L=crouch?1.5:1.15;if(stepD>=L){stepD-=L;sfx('step',{vol:crouch?.5:1,rate:crouch?.9:1});}}
  document.addEventListener('visibilitychange',()=>{if(!ctx)return;if(document.hidden)ctx.suspend();else ctx.resume();});
  return {
-  unlock,sfx,update,music,stepDist,
+  unlock,sfx,update,music,stepDist,weather,thunder,
   shot:k=>sfx('shot_'+k),reload:k=>sfx('reload_'+k),hit:k=>sfx('hit_'+k),voice:k=>sfx(k),
   setVol(ch,v){st[ch]=v;save();apply();},setMute(b){st.mute=b;save();apply();},
   get state(){return st;},get ready(){return ready;},get loaded(){return Object.keys(buf).length;},get ctxState(){return ctx&&ctx.state;},get musicName(){return mus&&mus.n;}

@@ -88,7 +88,7 @@ void main(){vec3 c=texture(uTex,vUV).rgb*.2270;
  c+=(texture(uTex,vUV+uDir*3.2308).rgb+texture(uTex,vUV-uDir*3.2308).rgb)*.0703;o=vec4(c,1.);}`;
 const FS_POST=HEAD+`in vec2 vUV;
 uniform sampler2D uScene;uniform sampler2D uBloom;uniform vec2 uView;uniform vec2 uCam;uniform float uZ;uniform float uT;
-uniform float uBloomK;uniform float uFog;uniform vec3 uFogC;uniform float uFx;uniform vec3 uGradA;uniform vec3 uGradB;uniform float uGradK;uniform float uVig;
+uniform float uBloomK;uniform float uFog;uniform vec3 uFogC;uniform float uFx;uniform vec3 uGradA;uniform vec3 uGradB;uniform float uGradK;uniform float uVig;uniform float uHaze;uniform vec3 uHazeC;uniform float uFlash;
 uniform int uLN;uniform vec4 uLP[${MAXL}];uniform vec4 uLC[${MAXL}];
 out vec4 o;
 float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
@@ -97,6 +97,8 @@ float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
 float fbm(vec2 p){return vn(p)*.55+vn(p*2.07+3.1)*.28+vn(p*4.13+7.7)*.17;}
 void main(){
  vec3 c=texture(uScene,vUV).rgb;
+ // weather: uniform haze (thicker towards the top = far away) + lightning flash
+ c=mix(c,uHazeC,clamp(uHaze*(.6+.4*vUV.y),0.,.92));c=mix(c,vec3(.82,.88,1.),uFlash*.3);
  vec2 css=vec2(vUV.x,1.-vUV.y)*uView;
  if(uFx>.5){
   c+=texture(uBloom,vUV).rgb*uBloomK;
@@ -261,7 +263,7 @@ function post(fx){flush();stencil(0);cur=null;curKind=0;gl.disable(gl.BLEND);
  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,bA.tex);gl.uniform1i(u.uBloom,1);gl.activeTexture(gl.TEXTURE0);
  gl.uniform2f(u.uView,V.view[0],V.view[1]);gl.uniform2f(u.uCam,V.cam[0],V.cam[1]);gl.uniform1f(u.uZ,V.z);gl.uniform1f(u.uT,V.T);
  gl.uniform1f(u.uBloomK,env.bloom);gl.uniform1f(u.uFog,env.fog);gl.uniform3fv(u.uFogC,env.fogC);gl.uniform1f(u.uFx,fx?1:0);
- gl.uniform3fv(u.uGradA,env.gradA);gl.uniform3fv(u.uGradB,env.gradB);gl.uniform1f(u.uGradK,env.gradK);gl.uniform1f(u.uVig,env.vig);
+ gl.uniform3fv(u.uGradA,env.gradA);gl.uniform3fv(u.uGradB,env.gradB);gl.uniform1f(u.uGradK,env.gradK);gl.uniform1f(u.uVig,env.vig);gl.uniform1f(u.uHaze,env.haze||0);gl.uniform3fv(u.uHazeC,env.hazeC||[.5,.5,.5]);gl.uniform1f(u.uFlash,env.flash||0);
  gl.uniform1i(u.uLN,lightsU.n);gl.uniform4fv(u.uLP,lightsU.p);gl.uniform4fv(u.uLC,lightsU.c);
  fullscreen(PP);
  gl.enable(gl.BLEND);blendAdd=false;gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);}
