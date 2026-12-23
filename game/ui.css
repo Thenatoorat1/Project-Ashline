@@ -276,3 +276,11 @@ svg{width:1em;height:1em;flex:none}
 #aimP .ab button.go{flex:1.6;background:#b8601f;border-color:#e08a3a}#aimP .ab em{font-style:normal;opacity:.75;font-size:11px;margin-left:4px}
 .etag[data-st]:not([data-st=""])::after{content:attr(data-st);display:block;font:600 10px Oswald,sans-serif;letter-spacing:.08em;color:#e8b53a}
 @media (max-width:980px){#aimP{top:auto;bottom:150px;right:6px;width:260px}#aimP small{display:none}}
+
+/* pogoda (v0.15.0) */
+#wx{display:flex;align-items:center;gap:8px;margin-top:6px;padding:5px 12px 6px 9px;cursor:pointer;pointer-events:auto;flex-wrap:wrap;max-width:330px;justify-content:flex-end}
+#wx .wi{display:block;width:24px;height:24px;color:var(--yel)}#wx .wi svg{width:24px;height:24px}
+#wx b{font-family:var(--hd);font-weight:500;letter-spacing:.14em;font-size:14px;color:#efe6d6}
+#wx small{flex-basis:100%;text-align:right;font-family:var(--tx);font-size:12.5px;letter-spacing:.06em;color:#d9a08f}
+#wx[data-w=clear] small{color:var(--dim)}
+#wx:hover{border-color:var(--yel)}

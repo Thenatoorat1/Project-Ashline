@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Project: Ashline – Demo</title>
 <meta name="claude:search" content="Izometryczna demo mapa taktycznej turowej gry post-apo Project: Ashline. Gracz prowadzi postać Ranger po posterunku B-14 pełnym wraków, worków z piaskiem i bunkra, płaci punktami akcji za ruch i zbiera łup. Ciemna, zakurzona sceneria z padającym popiołem, obrotem kamery i zoomem. Przypomina klasyczne izometryczne RPG w stylu Fallouta.">
-<link rel="stylesheet" href="ui.css?v=0.14.0">
-<link rel="stylesheet" href="inventory.css?v=0.14.0">
+<link rel="stylesheet" href="ui.css?v=0.15.0">
+<link rel="stylesheet" href="inventory.css?v=0.15.0">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -60,6 +60,7 @@
       <div id="foes" style="display:contents"></div>
       <svg class="chv r"><use href="#i-chev"/></svg>
     </div>
+    <div id="wx" class="pn" title="Pogoda (N)"></div>
     <div id="inv" class="pn"><h4><svg><use href="#i-bag"/></svg>PLECAK <span id="invN">0/7</span></h4><div class="items" id="items"></div></div>
   </section>
 
@@ -106,7 +107,7 @@
       <label><input type="checkbox" id="oAsh" checked> Padający popiół</label>
       <label><input type="checkbox" id="oLit" checked> Światło dynamiczne (L)</label>
       <label><input type="checkbox" id="oFx" checked> Efekty: poświata, mgła, ziarno</label>
-      <div class="mr"><button id="bEnv" title="Pora dnia (T)">☀ <span id="envTxt">ZŁOTA GODZINA</span></button></div>
+      <div class="mr"><button id="bEnv" title="Pora dnia (T)">☀ <span id="envTxt">ZŁOTA GODZINA</span></button><button id="bWx" title="Pogoda (N)">☁ <span id="wxTxt">BEZCHMURNIE</span></button></div>
       <div class="mk" id="fpsTxt"></div>
       <div class="mh sub">DŹWIĘK</div>
       <label class="sl"><span>Główna</span><input type="range" id="v_master" min="0" max="100"></label>
@@ -120,17 +121,18 @@
 <section id="aimP" class="pn"><header><div id="aimT">CEL</div><div id="aimS"></div></header><div id="aimB"></div><div class="ab"><button id="aimNo">ANULUJ <em>Esc</em></button><button id="aimGo" class="go"></button></div></section>
 <div id="toast"></div>
 <div id="title"><div class="in"><img src="assets/logo.webp" alt="Project: Ashline">
-  <div class="v" id="ver">DEMO MAPY · v0.14.0</div>
+  <div class="v" id="ver">DEMO MAPY · v0.15.0</div>
   <button id="start">START</button>
   <div class="help">Kliknij / tapnij heks, by iść · przeciągnij, by przesunąć mapę · kółko lub szczypanie = zoom<br>1–6 umiejętności · Q / E obrót kamery · I ekwipunek · X zmiana broni · C kucanie · F celowanie · G siatka · Enter koniec tury<br>Podnoś łup (skrzynie, plecak, radio…) — każda akcja kosztuje AP</div>
 </div></div>
-<script src="bld.js?v=0.14.0"></script>
-<script src="audio.js?v=0.14.0"></script>
-<script src="render-gl.js?v=0.14.0"></script>
-<script src="inventory.js?v=0.14.0"></script>
-<script src="mission.js?v=0.14.0"></script>
-<script src="targeting.js?v=0.14.0"></script>
-<script src="assets/enemies/anims.js?v=0.14.0"></script>
-<script src="game.js?v=0.14.0"></script>
+<script src="bld.js?v=0.15.0"></script>
+<script src="audio.js?v=0.15.0"></script>
+<script src="render-gl.js?v=0.15.0"></script>
+<script src="inventory.js?v=0.15.0"></script>
+<script src="mission.js?v=0.15.0"></script>
+<script src="targeting.js?v=0.15.0"></script>
+<script src="assets/enemies/anims.js?v=0.15.0"></script>
+<script src="weather.js?v=0.15.0"></script>
+<script src="game.js?v=0.15.0"></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
 {
 'use strict';
-const VERSION='0.14.0';window.ASH_VER=VERSION;
+const VERSION='0.15.0';window.ASH_VER=VERSION;
 // Ślady gracza: znikają po przebyciu tylu pól (jednostek świata; hex ≈ 1) od ich powstania
 const TRAIL_LEN=11;
 const MAPNAME=new URLSearchParams(location.search).get('map');
@@ -429,15 +429,17 @@ function eFrame(e){const dir=eDir(e),wm=WALKM[e.t],an=eAnim(e),AA=an&&ANIMS[an.k
 function eCorners(f,a){const px=f.s,py=f.t+6,co=Math.cos(a),si=Math.sin(a);
  const P=(x,y)=>{x-=px;y-=py;return[x*co-y*si+px,x*si+y*co+py];};
  return[...P(f.x0,f.y0),...P(f.x0+f.w,f.y0),...P(f.x0+f.w,f.y0+f.h),...P(f.x0,f.y0+f.h)];}
-function drawEnemy(e){const f=eFrame(e);if(!f)return;
+const eSeen=e=>WEATHER.seen(hexDist(hero.c,e.c)); // mgła / pył: wróg dalej niż zasięg widzenia znika
+function drawEnemy(e){const f=eFrame(e);if(!f)return;const sn=eSeen(e);if(sn<.02)return;
  let rot=0,tint=null;
  if(!e.alive){rot=ANIMS[e.t+'_death']?0:Math.min(1,e.dieT/.45)*Math.PI/2*e.fall;tint=[.55,.5,.5,1];}
- else{R.fill(ellPts(f.s,f.t+2,TW*.2,TH*.15,20),[.04,.03,.024,.32]);R.line(ellPts(f.s,f.t+3,TW*.27,TH*.2,28),1.4,[.9,.28,.18,.55],{closed:1}); // hostile marker ring
+ else{R.fill(ellPts(f.s,f.t+2,TW*.2,TH*.15,20),[.04,.03,.024,.32*sn]);R.line(ellPts(f.s,f.t+3,TW*.27,TH*.2,28),1.4,[.9,.28,.18,.55*sn],{closed:1}); // hostile marker ring
   if(e.flash>0)tint=[1.9,.75,.7,1];}
- R.quad(f.img,f.sx,0,f.sw,f.sh,eCorners(f,rot),{foot:[f.s,f.t+6],lit:1,bump:.6,tint:tint||[1.12,1.06,1.04,1]});}
-function enemyShadow(e,U){const f=eFrame(e);if(!f)return;castShadowGL(f.img,f.sx,0,f.sw,f.sh,f.x0,f.y0,f.w,f.h,f.s,f.t+4,U);}
+ R.quad(f.img,f.sx,0,f.sw,f.sh,eCorners(f,rot),{foot:[f.s,f.t+6],lit:1,bump:.6,a:sn,tint:tint||[1.12,1.06,1.04,1]});}
+function enemyShadow(e,U){const f=eFrame(e);if(!f||eSeen(e)<.5)return;castShadowGL(f.img,f.sx,0,f.sw,f.sh,f.x0,f.y0,f.w,f.h,f.s,f.t+4,U);}
 function enemyAtScreen(wx,wy){let best=null,bd=-1e9;
- for(const e of ENEMIES){if(!e.alive)continue;const f=eFrame(e);if(!f)continue;
+
+ for(const e of ENEMIES){if(!e.alive||eSeen(e)<.5)continue;const f=eFrame(e);if(!f)continue;
   const hh=ETYPES[e.t].h,iw=IM['e_'+e.t+'_S'],hw=iw&&iw.naturalWidth?iw.naturalWidth/iw.naturalHeight*hh:hh*.6;
   if(wx>=f.s-hw*.32&&wx<=f.s+hw*.32&&wy>=f.t+6-hh&&wy<=f.t+8){const d=f.t;if(d>bd){bd=d;best=e;}}}
  return best;}
@@ -447,8 +449,10 @@ function enemyCover(e){let best=0;for(const n of nbrs(e.c)){const o=cells[n].occ
 const MAG={rifle:6,pistol:10,shotgun:4};
 const WPN={rifle:{pl:'Karabin snajperski',ap:5,range:10,dmg:[20,32],snd:'rifle',fall:3.5},pistol:{pl:'Pistolet',ap:3,range:6,dmg:[11,17],snd:'pistol',fall:3},shotgun:{pl:'Strzelba',ap:5,range:4,dmg:[26,40],snd:'shotgun',fall:9}};
 const WORDER=['rifle','pistol','shotgun'];
+// pogoda zmienia zasięg strzału (broń gracza i wrogów dystansowych; walka wręcz bez zmian) – getter, więc działa wszędzie, także w ekwipunku
+for(const o of[...Object.values(WPN),...Object.values(ETYPES).filter(t=>t.range>1)]){const b=o.range;delete o.range;o.base=b;Object.defineProperty(o,'range',{get(){return Math.max(2,this.base+WEATHER.rng);},enumerable:true});}
 function cycleWeapon(){if(hero.moving||eTurn)return;const ws=INV.weapons();if(!ws.length){toast('BRAK BRONI');return;}if(ws.length===1&&!hero.unarmed){toast('TYLKO '+WPN[ws[0]].pl.toUpperCase());return;}hero.unarmed=false;hero.weapon=ws[(ws.indexOf(hero.weapon)+1)%ws.length];const W=WPN[hero.weapon];toast(W.pl.toUpperCase());log(`Broń: ${W.pl} (${W.ap} AP, zasięg ${W.range}, obrażenia ${W.dmg[0]}–${W.dmg[1]}, amunicja ${INV.ammoCount(hero.weapon)}).`);AUD.sfx('click');hud();}
-function chanceToHit(d,cov,fall){return clampN(Math.round(92-(fall||3.5)*Math.max(0,d-1)-cov*.7),10,95);}
+function chanceToHit(d,cov,fall){return clampN(Math.round(92-(fall||3.5)*Math.max(0,d-1)-cov*.7-WEATHER.accPen(d)),10,95);}
 function heroDirTo(tx,ty){const a=worldScreen(hero.fx,hero.fy),b=worldScreen(tx,ty);const ang=Math.atan2((b[1]-a[1])*2,b[0]-a[0]);return WDIRS[((Math.round(ang/(Math.PI/4))%8)+8)%8];}
 function tracer(ax,ay,bx,by,hit,hex){FX.push({a:[ax,ay],b:[bx,by],t:hex?.3:.16,hit,hex});}
 function alertAll(){for(const e of ENEMIES)if(e.alive&&hexDist(e.c,hero.c)<=22)e.alert=true;}
@@ -496,10 +500,10 @@ function owTrigger(e){if(!hero.ow||!e.alive||lost)return;const W=WPN[hero.weapon
  hero.ow=false;STAT.ow++;playerShoot(e,true);}
 function chaikin(p){const q=[p[0]];for(let i=0;i<p.length-1;i++){const[a,b]=p[i],[c,d]=p[i+1];if(i>0)q.push([a*.75+c*.25,b*.75+d*.25]);if(i<p.length-2)q.push([a*.25+c*.75,b*.25+d*.75]);}q.push(p[p.length-1]);return q;}
 function startEnemyTurn(){eTurn={q:ENEMIES.filter(e=>e.alive),i:0,wait:.3,cur:null,act:0};toast('TURA WROGA');log('Tura wroga…');hud();}
-function endEnemyTurn(){if(lost)return;for(const e of ENEMIES){if(e.blind>0)e.blind--;if(e.slow>0)e.slow--;}turn++;hero.ap=hero.apMax;hero.ow=false;log(`Tura ${turn}. AP odnowione.`);toast('TURA '+turn);hud();}
+function endEnemyTurn(){if(lost)return;WEATHER.onTurn();for(const e of ENEMIES){if(e.blind>0)e.blind--;if(e.slow>0)e.slow--;}turn++;hero.ap=hero.apMax;hero.ow=false;log(`Tura ${turn}. AP odnowione.`);toast('TURA '+turn);hud();}
 function enemyDecide(e,E){
- const T0=ETYPES[e.t],T=e.slow>0?{...T0,ap:Math.max(1,T0.ap-3)}:T0;
- if(!e.alert&&hexDist(e.c,hero.c)>14){E.cur=null;E.wait=.05;return;}
+ const T0=ETYPES[e.t],T={...T0,ap:Math.max(1,Math.floor((e.slow>0?Math.max(1,T0.ap-3):T0.ap)/WEATHER.mv+1e-9))};
+ if(!e.alert&&hexDist(e.c,hero.c)>WEATHER.alertR()){E.cur=null;E.wait=.05;return;}
  e.alert=true;
  ENCELL.delete(e.c);
  const par=new Map([[e.c,-1]]),dd=new Map([[e.c,0]]),q=[e.c];
@@ -530,7 +534,7 @@ function enemyAct(e,E){
  e.atk={mode:T.atk!=='melee'&&enemyCover(e)>0?'crouch':'stand',t:0,fire:9,life:.7+T.shots*.22+.25};
  const cv=coverAt(hero.c),pct=cv?cv.pct:0;
  const shoot=(k)=>{if(lost||!e.alive)return;
-  const ch=clampN(Math.round((T.range===1?88:80)-3*Math.max(0,d-1)-pct*(T.range===1?.4:.65)-(e.blind>0?25:0)),5,92),hit=Math.random()*100<ch;
+  const ch=clampN(Math.round((T.range===1?88:80)-3*Math.max(0,d-1)-pct*(T.range===1?.4:.65)-(e.blind>0?25:0)-(T.range===1?0:WEATHER.accPen(d))),5,92),hit=Math.random()*100<ch;
   e.ang=Math.atan2(hero.fy-e.fy,hero.fx-e.fx);if(e.atk)e.atk.fire=0;
   if(T.gun){AUD.shot(T.gun);tracer(e.fx,e.fy,hero.fx,hero.fy,hit,T.gun==='hex');}else{AUD.voice('yell');AUD.hit('metal');}
   if(hit){const dmg=Math.max(1,Math.round(rndI(T.dmg[0],T.dmg[1])*(1-INV.armor())));hero.hp=Math.max(0,hero.hp-dmg);STAT.taken+=dmg;hero.hitT=.45;hero.wdir=heroDirTo(e.fx,e.fy);AUD.hit('flesh');if(k===0||!T.gun)AUD.voice('pain');
@@ -553,12 +557,12 @@ function stepEnemies(dt){
  const e=E.q[E.i++];if(!e.alive)return;E.cur=e;enemyDecide(e,E);}
 function drawFX(){for(const f of FX){const a=worldScreen(f.a[0],f.a[1]),b=worldScreen(f.b[0],f.b[1]);
   const al=Math.min(1,f.t/.1);const c1=f.hex?[.85,.5,1,al]:[1,.85,.45,al],c2=f.hex?[.6,.2,1,al*.35]:[1,.6,.2,al*.25];R.line([a[0],a[1]-58,b[0],b[1]-54],f.hex?3:2.2,c1);R.line([a[0],a[1]-58,b[0],b[1]-54],f.hex?9:5,c2);}}
-const stepMul=()=>hero.crouch?1.5:1;
+const stepMul=()=>(hero.crouch?1.5:1)*WEATHER.mv;
 function pathCost(p){return Math.ceil(p.length*stepMul());}
 // all hexes reachable with the AP left (BFS on the hex graph)
 let reach=new Map();
 let reachKey='';
-function calcReach(){const k=hero.c+','+hero.ap+','+hero.crouch+','+inv.length;if(k===reachKey)return;reachKey=k;reach=new Map([[hero.c,0]]);const q=[hero.c];const maxS=Math.floor(hero.ap/stepMul()+1e-9);
+function calcReach(){const k=hero.c+','+hero.ap+','+hero.crouch+','+inv.length+','+WEATHER.id;if(k===reachKey)return;reachKey=k;reach=new Map([[hero.c,0]]);const q=[hero.c];const maxS=Math.floor(hero.ap/stepMul()+1e-9);
  while(q.length){const c=q.shift(),d=reach.get(c);if(d>=maxS)continue;for(const n of nbrs(c)){if(reach.has(n)||!passable(n))continue;reach.set(n,d+1);q.push(n);}}
  // cover props that can be reached this turn (nearest 8 get a label)
  const cand=new Map();for(const[c,d]of reach)for(const n of nbrs(c)){const o=cells[n].occ;if(o<0)continue;const ob=objs[o];if(!ob.cover||ob.gone)continue;if(!cand.has(ob)||cand.get(ob)>d)cand.set(ob,d);}
@@ -618,7 +622,7 @@ function hud(){
  set('tagHp',segs(10,Math.ceil(hp/10)));set('tagHpv',`${hp}/100`);set('tagApv',`${ap}/${hero.apMax}`+(hero.ow?' ◉':''));
  set('ppHp',hp+'%','style.width');set('tsHp',hp+'%','style.width');
  set('lvl','Poz. '+(1+Math.floor(hero.xp/100)));set('xpb',(hero.xp%100)+'%','style.width');
- set('turnTab','TURA '+turn);
+ set('turnTab','TURA '+turn);set('wx',WEATHER.html());$('wx').title=WEATHER.tip();$('wx').dataset.w=WEATHER.id;set('wxTxt',WEATHER.type.pl);
  set('objList',objectives());
  set('foes',MISSION.foesHtml());$('tsMe').classList.toggle('dim',!!eTurn);
  {const w=hero.weapon;set('ammoV',`${hero.ammo[w]}/${MAG[w]} +${hero.res[w]}`);set('ammoSeg',segs(MAG[w],hero.ammo[w]));
@@ -737,6 +741,7 @@ addEventListener('keydown',e=>{
  else if(k==='r')reload();
  else if(k==='v')overwatch();
  else if(k==='t'){setEnv(envI+1);toast(ENVS[envI].pl);}
+ else if(k==='n')WEATHER.cycle();
  else if(k==='l'){lightOn=!lightOn;$('oLit').checked=lightOn;localStorage.setItem('ash_lit',lightOn?1:0);toast(lightOn?'ŚWIATŁO DYNAMICZNE':'BEZ OŚWIETLENIA');}
  const s=30/cam.z; if(k==='arrowleft'||k==='a')cam.x-=s; if(k==='arrowright'||k==='d')cam.x+=s; if(k==='arrowup'||k==='w')cam.y-=s; if(k==='arrowdown'||k==='s')cam.y+=s;
 });
@@ -826,8 +831,8 @@ function step(dt){
   // camera follow softly
   const[sx,sy]=worldScreen(hero.fx,hero.fy);cam.x+=(sx-cam.x)*Math.min(1,dt*2.5);cam.y+=(sy-cam.y)*Math.min(1,dt*2.5);
  }
- AUD.update(dt,hero.fx,hero.fy,objs);
- for(const p of ash){p.y+=p.v*dt*6;p.x+=Math.sin(T*.6+p.w)*0.0006;if(p.y>1){p.y=0;p.x=Math.random();}}
+ AUD.update(dt,hero.fx,hero.fy,objs);WEATHER.update(dt);
+ for(const p of ash){p.y+=p.v*dt*6;p.x+=Math.sin(T*.6+p.w)*0.0006+WEATHER.windV*dt*.03;if(p.x>1)p.x=0;if(p.y>1){p.y=0;p.x=Math.random();}}
 }
 // hex outline around a world point, projected through the current camera rotation
 // ---------- lighting ----------
@@ -844,7 +849,7 @@ function curEnv(){const e=Object.assign({},ENVS[envI]);
  const U=sunVec();let hx=-U[0],hy=-U[1]*2;const l=Math.hypot(hx,hy)||1;const el=Math.atan(1/SUN.len);
  e.sunD=[hx/l*Math.cos(el),hy/l*Math.cos(el),Math.sin(el)];
  if(!lightOn){e.amb=[1,1,1];e.sun=[0,0,0];e.pts=0;}
- return e;}
+ return WEATHER.env(e);}
 // local lights: campfire, oil lamp, floodlights from props + the lit trailer window (world position, height in px)
 const LDEF={fire:{c:[1,.52,.2],i:1.7,r:360,h:16,g:84},lamp:{c:[1,.7,.36],i:1.15,r:170,h:20,g:34},flood:{c:[.86,.92,1],i:1.25,r:380,h:0,g:44},window:{c:[1,.7,.38],i:.95,r:220,h:30,g:46},portal:{c:[.45,.8,1],i:1.2,r:300,h:26,g:0},crystal:{c:[.45,.8,1],i:.85,r:180,h:14,g:30},hero:{c:[1,.86,.66],i:1,r:210,h:46,g:0}};
 const EXTRA_LIGHTS=RM?[]:[{k:'window',x:26.3,y:6.1}];
@@ -956,6 +961,7 @@ function draw(){
   R.blend(false);}
  // falling ash (screen space)
  if(showAsh){const z=cam.z;for(const p of ash){const x=(p.x*W-W/2)/z+cam.x,y=(p.y*H-H/2)/z+cam.y,r=p.s*1.4/z;R.rect(R.DOT,0,0,16,16,x-r,y-r,r*2,r*2,{tint:[.84,.8,.75,.55],bump:0});}}
+ WEATHER.draw(R,{W,H,z:cam.z,cx:cam.x,cy:cam.y});
  drawFX();
  R.post(fxOn);
  // cover labels (pre-rendered bitmaps, fixed screen size) – after post so they stay crisp and unshaded
@@ -1025,6 +1031,9 @@ function loop(now){const dt=Math.min(.05,(now-last)/1000),raw=now-last;last=now;
 // ---------- lighting options ----------
 function setEnv(i){envI=i%ENVS.length;localStorage.setItem('ash_env',envI);$('envTxt').textContent=ENVS[envI].pl;}
 $('bEnv').onclick=()=>setEnv(envI+1);setEnv(envI);
+$('bWx').onclick=()=>WEATHER.cycle();$('wx').onclick=()=>WEATHER.cycle();
+// pogoda: ?weather=clear|rain|storm|fog|sand|snow|wind wymusza i blokuje losowe zmiany; bez parametru losuje (zależnie od mapy)
+WEATHER.G={toast,log,AUD,hud};WEATHER.S.map=RM?'rynek':'base';{const q=new URLSearchParams(location.search).get('weather');if(q&&WEATHER.TYPES[q]){WEATHER.S.fixed=true;WEATHER.set(q,{silent:true});}else WEATHER.randomize();}
 $('oLit').checked=lightOn;$('oLit').onchange=e=>{lightOn=e.target.checked;localStorage.setItem('ash_lit',lightOn?1:0);};
 $('oFx').checked=fxOn;$('oFx').onchange=e=>{fxOn=e.target.checked;localStorage.setItem('ash_fx',fxOn?1:0);};
 
@@ -1033,7 +1042,7 @@ function ready(){return loaded>=toLoad;}
 TARGETING.G={clampN,chanceToHit,hexDist,enemyCover,WPN,ETYPES,AUD,toast,log,playerShoot,get hero(){return hero},get eTurn(){return eTurn},get lost(){return lost}};
 INV.init({hero,WPN,toast,log,hud,AUD,ENEMIES:()=>ENEMIES,eTurn:()=>eTurn,lost:()=>lost});
 MISSION.G={get hero(){return hero},get ENEMIES(){return ENEMIES},ETYPES,get eTurn(){return eTurn},get lost(){return lost},get turn(){return turn},get inv(){return inv},LOOT_TOTAL,get sawCheckpoint(){return sawCheckpoint},get trapHit(){return trapHit}};
-window.__a={get PORTAL(){return PORTAL},pickup,INV,TARGETING,reload,overwatch,endTurn,killEnemy,playerShoot,STAT,get turn(){return turn},get lost(){return lost},set lost(v){lost=v},hud,get eTurn(){return eTurn},get sawCheckpoint(){return sawCheckpoint},set sawCheckpoint(v){sawCheckpoint=v},LOOT_TOTAL,ENEMIES,get occ(){return heroOcc.map(o=>o.name)},setEnv:i=>setEnv(i),rotate,get fps(){return fps},get cpuMs(){return cpuMs},get calls(){return R.drawCalls},useSkill,setHover,click,get hoverPath(){return hoverPath},cam,hero,objs,cells,findPath,hexDist,nbrs,get rot(){return rot},get inv(){return inv},scr:(x,y)=>{const[s,t]=worldScreen(x,y);return[(s-cam.x)*cam.z+W/2,(t-cam.y)*cam.z+H/2]}};
+window.__a={WEATHER,get PORTAL(){return PORTAL},pickup,INV,TARGETING,reload,overwatch,endTurn,killEnemy,playerShoot,STAT,get turn(){return turn},get lost(){return lost},set lost(v){lost=v},hud,get eTurn(){return eTurn},get sawCheckpoint(){return sawCheckpoint},set sawCheckpoint(v){sawCheckpoint=v},LOOT_TOTAL,ENEMIES,get occ(){return heroOcc.map(o=>o.name)},setEnv:i=>setEnv(i),rotate,get fps(){return fps},get cpuMs(){return cpuMs},get calls(){return R.drawCalls},useSkill,setHover,click,get hoverPath(){return hoverPath},cam,hero,objs,cells,findPath,hexDist,nbrs,get rot(){return rot},get inv(){return inv},scr:(x,y)=>{const[s,t]=worldScreen(x,y);return[(s-cam.x)*cam.z+W/2,(t-cam.y)*cam.z+H/2]}};
 const startBtn=$('start');startBtn.textContent='ŁADOWANIE…';
 if(!R){startBtn.textContent='BRAK WEBGL2';startBtn.disabled=true;$('title').querySelector('.help').textContent='Ta przeglądarka nie obsługuje WebGL2 – uruchom grę w aktualnym Chrome, Edge, Firefoksie lub Safari.';throw new Error('WebGL2 unavailable');}
 cv.addEventListener('webglcontextlost',e=>{e.preventDefault();setTimeout(()=>location.reload(),300);});

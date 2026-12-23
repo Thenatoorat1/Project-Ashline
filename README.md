@@ -30,6 +30,8 @@ Na mapie „Posterunek B-14" stoją trzej bandyci: **Raider Lookout** (strzelec 
 - **Raider Scavenger** – bandyta-mag w stylu Hexblade (fioletowe runy, relikwiowe ostrze); strzela magicznym pociskiem (fioletowy tracer, dźwięk syntezowany `AUD.shot('hex')`).
 - Ranger ma 3 bronie (klawisz **X** zmienia: karabin snajperski / pistolet / strzelba – inny zasięg, AP, obrażenia i dźwięk) oraz animacje strzału w 8 kierunkach: stojąc i kucając (za osłoną kuca automatycznie) – `game/assets/ranger/shoot_<broń>_<stand|crouch>_<DIR>.webp`, cięte `python3 tools/enemies.py <arkusz> shoot_<broń>_<poza> game/assets/ranger`. Strzelba kucając używa na razie pozy karabinu.
 
+## v0.15.0: pogoda (deszcz, burza, mgła, burza piaskowa, śnieg, wichura) wpływa na ruch, zasięg i celność; klawisz N
+
 ## v0.14.0: animacje wrogów (strzał, trafienie, śmierć, cios)
 Gunner, Psycho i Scavenger mają animacje w 8 kierunkach: **strzał/czar** (stojąc, a przy osłonie kucając – Gunner, Scavenger), **cios maczugą** (Psycho), **obrywanie** (po trafieniu, który nie zabija) i **śmierć** (6 klatek, zamiast obrotu sprite'a; Lookout nadal pada obrotem). Ranger ma obrywanie (gdy stoi) i śmierć po porażce. Arkusze (rzędy S,SW,W,NW,N,NE,E,SE × N klatek) tnie `python3 tools/anim.py <arkusz.png> <katalog> <prefiks> <kolumny> [stand|crouch] [feet]` → `<prefiks>_<DIR>.webp` + wpis w `game/assets/enemies/anims.js`; pliki doczytują się w tle.
 
