@@ -1,6 +1,6 @@
 {
 'use strict';
-const VERSION='0.16.0';window.ASH_VER=VERSION;
+const VERSION='0.17.0';window.ASH_VER=VERSION;
 // Ślady gracza: znikają po przebyciu tylu pól (jednostek świata; hex ≈ 1) od ich powstania
 let TRAIL_LEN=11;
 const MAPNAME=new URLSearchParams(location.search).get('map');
@@ -392,7 +392,7 @@ const ETYPES={
  lookout:{pl:'Raider Lookout',hp:42,ap:6,range:10,dmg:[9,15],shots:1,gun:'rifle',keep:7,h:112,atk:null},
  gunner:{pl:'Raider Gunner',hp:58,ap:5,range:7,dmg:[5,8],shots:3,gun:'rifle',keep:5,h:108,atk:'shoot'},
  scavenger:{pl:'Raider Scavenger',hp:44,ap:6,range:7,dmg:[10,16],shots:1,gun:'hex',keep:5,h:114,atk:'cast'},
- psycho:{pl:'Raider Psycho',hp:48,ap:7,range:1,dmg:[16,24],shots:1,gun:null,keep:1,h:118,atk:'melee'},
+ psycho:{pl:'Raider Psycho',hp:48,ap:7,range:3,dmg:[10,15],shots:1,gun:'shotgun',keep:1,h:118,atk:'gun',melee:{dmg:[16,24]}},
 };
 const ENEMIES=[], FX=[];
 let eTurn=null, lost=false;
@@ -411,8 +411,8 @@ function eDir(e){const a=worldScreen(e.fx,e.fy),b=worldScreen(e.fx+Math.cos(e.an
 function eAnim(e){const t=e.t;
  if(!e.alive){const k=t+'_death',A=ANIMS[k];return A?{k,fr:Math.min(A.n-1,Math.floor(e.dieT/.13))}:null;}
  if(e.hitT>0&&ANIMS[t+'_hit']){const k=t+'_hit',n=ANIMS[k].n;return{k,fr:Math.min(n-1,Math.floor((.45-e.hitT)/.45*n))};}
- if(e.atk&&ETYPES[t].atk){const k=t+'_'+ETYPES[t].atk+'_'+e.atk.mode,A=ANIMS[k];if(!A)return null;
-  let fr=0;if(ETYPES[t].atk==='melee')fr=Math.min(A.n-1,Math.floor(e.atk.t/.16));else fr=e.atk.fire<.09?1:e.atk.fire<.22?2:0;
+ if(e.atk&&ETYPES[t].atk){const kind=e.atk.kind||ETYPES[t].atk,k=t+'_'+kind+(kind==='melee'?'_stand':'_'+e.atk.mode),A=ANIMS[k];if(!A)return null;
+  let fr=0;if(kind==='melee')fr=Math.min(A.n-1,Math.floor(e.atk.t/.16));else fr=e.atk.fire<.09?1:e.atk.fire<.22?2:0;
   return{k,fr:Math.min(A.n-1,fr)};}
  return null;}
 function eFrame(e){const dir=eDir(e),wm=WALKM[e.t],an=eAnim(e),AA=an&&ANIMS[an.k],aimg=AA&&IM['a_'+an.k+'_'+dir];
@@ -537,13 +537,14 @@ function enemyAct(e,E){
  E.act=.5;
  owTrigger(e);
  if(d>T.range)return;
- e.atk={mode:T.atk!=='melee'&&enemyCover(e)>0?'crouch':'stand',t:0,fire:9,life:.7+T.shots*.22+.25};
+ const M=!!T.melee&&d<=1,G=M?null:T.gun,DM=M?T.melee.dmg:T.dmg,mel=M||T.range===1;
+ e.atk={kind:M?'melee':T.atk,mode:enemyCover(e)>0?'crouch':'stand',t:0,fire:9,life:.7+T.shots*.22+.25};
  const cv=coverAt(hero.c),pct=cv?cv.pct:0;
  const shoot=(k)=>{if(lost||!e.alive)return;
-  const ch=clampN(Math.round((T.range===1?88:80)-3*Math.max(0,d-1)-pct*(T.range===1?.4:.65)-(e.blind>0?25:0)-(T.range===1?0:WEATHER.accPen(d))),5,92),hit=Math.random()*100<ch;
+  const ch=clampN(Math.round((mel?88:80)-3*Math.max(0,d-1)-pct*(mel?.4:.65)-(e.blind>0?25:0)-(mel?0:WEATHER.accPen(d))),5,92),hit=Math.random()*100<ch;
   e.ang=Math.atan2(hero.fy-e.fy,hero.fx-e.fx);if(e.atk)e.atk.fire=0;
-  if(T.gun){AUD.shot(T.gun);tracer(e.fx,e.fy,hero.fx,hero.fy,hit,T.gun==='hex');}else{AUD.voice('yell');AUD.hit('metal');}
-  if(hit){const dmg=Math.max(1,Math.round(rndI(T.dmg[0],T.dmg[1])*(1-INV.armor())));hero.hp=Math.max(0,hero.hp-dmg);STAT.taken+=dmg;hero.hitT=.45;hero.wdir=heroDirTo(e.fx,e.fy);AUD.hit('flesh');if(k===0||!T.gun)AUD.voice('pain');
+  if(G){AUD.shot(G);tracer(e.fx,e.fy,hero.fx,hero.fy,hit,G==='hex');}else{AUD.voice('yell');AUD.hit('metal');}
+  if(hit){const dmg=Math.max(1,Math.round(rndI(DM[0],DM[1])*(1-INV.armor())));hero.hp=Math.max(0,hero.hp-dmg);STAT.taken+=dmg;hero.hitT=.45;hero.wdir=heroDirTo(e.fx,e.fy);AUD.hit('flesh');if(k===0||!G)AUD.voice('pain');
    toast(`−${dmg} HP (${T.pl})`);log(`${T.pl} trafia: −${dmg} HP.`);hud();
    if(hero.hp<=0){lost=true;hero.deadT=0;toast('PORAŻKA');log('Ranger padła. Odśwież stronę (F5), by spróbować ponownie.');AUD.voice('death');}}
   else log(`${T.pl} pudłuje.`);};
@@ -993,6 +994,10 @@ function heroFrame(){ // what the Ranger shows this frame: {img,sx,sy,sw,sh,x0,y
   const H=hero.shoot.st==='crouch'?SHOOT_HC:SHOOT_HS,k=H/sh.naturalHeight,w=sh.naturalWidth*k,h=H,tt=hero.shoot.t,kick=tt<.12?tt/.12:Math.max(0,1-(tt-.12)/.3),ua=SHOOT_VEC(hero.shoot.dir);
   return{img:sh,sx:0,sy:0,sw:sh.naturalWidth,sh:sh.naturalHeight,x0:s-w/2-ua[0]*kick*4,y0:t+6-h-ua[1]*kick*2,w,h,s,t,flip:1,rotA:0,gun:true};}
  const cimg=IM['c_'+hero.wdir];
+ {const A=ANIMS.ranger_crouchwalk,im=A&&IM['a_ranger_crouchwalk_'+hero.wdir];
+  if(hero.crouch&&im&&im.naturalWidth){ // nowy chód w kucaniu (tools/anim.py, 8 klatek); w miejscu = klatka 1
+   const gs=SHOOT_HS/400,sw=im.naturalWidth/A.n,fr=hero.moving?Math.floor(hero.dist/0.17)%A.n:0,w=A.fw*gs,h=A.fh*gs;
+   return{img:im,sx:fr*sw,sy:0,sw,sh:im.naturalHeight,x0:s-w/2,y0:t+6-A.ay*gs,w,h,s,t,flip:1,rotA:0};}}
  if(hero.crouch&&cimg&&cimg.naturalWidth){ // crouch walk, 8 directions × 8 frames; crouched and still = first frame of the strip
   const fw=cimg.naturalWidth/8, fh=cimg.naturalHeight, fr=hero.moving?Math.floor(hero.dist/0.17)%8:0, k=78/fh;
   return{img:cimg,sx:fr*fw,sy:0,sw:fw,sh:fh,x0:s-fw*k/2,y0:t+6-fh*k,w:fw*k,h:fh*k,s,t,flip:1,rotA:0};}

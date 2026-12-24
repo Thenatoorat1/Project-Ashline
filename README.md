@@ -37,6 +37,10 @@ Na mapie „Posterunek B-14" stoją trzej bandyci: **Raider Lookout** (strzelec 
 ## v0.14.0: animacje wrogów (strzał, trafienie, śmierć, cios)
 Gunner, Psycho i Scavenger mają animacje w 8 kierunkach: **strzał/czar** (stojąc, a przy osłonie kucając – Gunner, Scavenger), **cios maczugą** (Psycho), **obrywanie** (po trafieniu, który nie zabija) i **śmierć** (6 klatek, zamiast obrotu sprite'a; Lookout nadal pada obrotem). Ranger ma obrywanie (gdy stoi) i śmierć po porażce. Arkusze (rzędy S,SW,W,NW,N,NE,E,SE × N klatek) tnie `python3 tools/anim.py <arkusz.png> <katalog> <prefiks> <kolumny> [stand|crouch] [feet]` → `<prefiks>_<DIR>.webp` + wpis w `game/assets/enemies/anims.js`; pliki doczytują się w tle.
 
+### v0.17.0
+- **Psycho dostał strzelbę**: z dystansu do 3 heksów strzela (animacja stojąc/z kucania przy osłonie), a gdy stoi przy Rangerze, nadal bije maczugą.
+- **Nowy chód Rangera w kucaniu** (8 kierunków × 8 klatek, `ranger_crouchwalk_<DIR>.webp`) zastępuje stary `crouch_<DIR>.webp` (zostaje jako zapasowy do czasu doczytania).
+
 ## Struktura
 
 | Katalog | Zawartość |
