@@ -629,7 +629,7 @@ function hud(){
  set('ppHp',hp+'%','style.width');set('tsHp',hp+'%','style.width');
  set('lvl','Poz. '+(1+Math.floor(hero.xp/100)));set('xpb',(hero.xp%100)+'%','style.width');
  set('turnTab','TURA '+turn);set('wx',WEATHER.html());$('wx').title=WEATHER.tip();$('wx').dataset.w=WEATHER.id;set('wxTxt',WEATHER.type.pl);
- set('objList',objectives());
+ set('objList',objectives());{const li=$('objList').children;let d=0;for(const x of li)if(x.classList.contains('done'))d++;set('objN',d+'/'+li.length);}
  set('foes',MISSION.foesHtml());$('tsMe').classList.toggle('dim',!!eTurn);
  {const w=hero.weapon;set('ammoV',`${hero.ammo[w]}/${MAG[w]} +${hero.res[w]}`);set('ammoSeg',segs(MAG[w],hero.ammo[w]));
   set('reloadN',`${hero.ammo[w]}/${MAG[w]}`);$('bOw').classList.toggle('on',hero.ow);$('bRel').classList.toggle('na',hero.ammo[w]>=MAG[w]||hero.res[w]<=0);}
@@ -1041,7 +1041,7 @@ function loop(now){const dt=Math.min(.05,(now-last)/1000),raw=now-last;last=now;
 // ---------- lighting options ----------
 function setEnv(i){envI=i%ENVS.length;localStorage.setItem('ash_env',envI);$('envTxt').textContent=ENVS[envI].pl;}
 $('bEnv').onclick=()=>setEnv(envI+1);setEnv(envI);
-$('bWx').onclick=()=>WEATHER.cycle();$('wx').onclick=()=>WEATHER.cycle();
+$('bWx').onclick=()=>WEATHER.cycle();$('wx').onclick=()=>{if(matchMedia('(max-width:760px)').matches)$('wx').classList.toggle('open');else WEATHER.cycle();};$('obj').onclick=()=>{if(matchMedia('(max-width:760px)').matches)$('obj').classList.toggle('open');};
 // pogoda: ?weather=clear|rain|storm|fog|sand|snow|wind wymusza i blokuje losowe zmiany; bez parametru losuje (zależnie od mapy)
 $('oLit').checked=lightOn;$('oLit').onchange=e=>{lightOn=e.target.checked;localStorage.setItem('ash_lit',lightOn?1:0);};
 $('oFx').checked=fxOn;$('oFx').onchange=e=>{fxOn=e.target.checked;localStorage.setItem('ash_fx',fxOn?1:0);};
