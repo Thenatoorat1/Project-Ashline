@@ -36,8 +36,9 @@
 <canvas id="c"></canvas>
 <div id="hud">
   <!-- objectives (top-left) -->
+  <div id="topbar">
   <section id="obj" class="pn cut-br">
-    <header><svg class="emb"><use href="#i-star"/></svg><div><div class="mt">POSTERUNEK B-14 <span>— SEKTOR 7</span></div><div class="ot">CELE MISJI</div></div></header>
+    <header><svg class="emb"><use href="#i-star"/></svg><div><div class="mt">POSTERUNEK B-14 <span>— SEKTOR 7</span></div><div class="ot">CELE MISJI <b id="objN"></b></div></div></header>
     <ul id="objList"></ul>
   </section>
 
@@ -63,6 +64,7 @@
     <div id="wx" class="pn" title="Pogoda (N)"></div>
     <div id="inv" class="pn"><h4><svg><use href="#i-bag"/></svg>PLECAK <span id="invN">0/7</span></h4><div class="items" id="items"></div></div>
   </section>
+  </div>
 
   <!-- floating name tag above the Ranger -->
   <div id="tag"><div class="tn"><svg><use href="#i-ranger"/></svg>Ranger z Pustkowi</div><div class="seg g" id="tagHp"></div><div class="tv"><span>HP <b id="tagHpv">100/100</b></span><span class="ap">AP <b id="tagApv">12/12</b></span></div></div>
